@@ -1,0 +1,39 @@
+workflows:
+  ios-testflight:
+    name: CryptoQuant iOS TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    working_directory: mobile
+    integrations:
+      app_store_connect: codemagic_asc_key
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.cryptoquant.mobile
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Ensure iOS project files exist
+        script: |
+          if [ ! -d "ios" ]; then
+            cp -r lib /tmp/cq_lib && cp pubspec.yaml /tmp/cq_pubspec.yaml
+            flutter create --platforms=ios --org com.cryptoquant --project-name cryptoquant_mobile .
+            rm -rf lib && cp -r /tmp/cq_lib lib && cp /tmp/cq_pubspec.yaml pubspec.yaml
+          fi
+      - name: Install Flutter packages
+        script: flutter pub get
+      - name: Set up code signing
+        script: xcode-project use-profiles
+      - name: Build IPA for TestFlight
+        script: |
+          flutter build ipa --release \
+            --build-name=1.0.0 \
+            --build-number=$PROJECT_BUILD_NUMBER \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

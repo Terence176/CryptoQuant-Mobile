@@ -1,0 +1,178 @@
+class DashboardSnapshot {
+  final String serverTime;
+  final String tradingMode;
+  final bool liveEnvGateOpen;
+  final bool liveArmed;
+  final bool pausedNewEntries;
+  final bool killSwitchActive;
+  final bool wsConnected;
+  final double equity;
+  final double balance;
+  final double unrealizedPnl;
+  final double realizedPnl;
+  final double dailyPnl;
+  final double drawdownPct;
+  final double totalExposure;
+  final List<PositionItem> positions;
+  final int strategiesTotal;
+  final int strategiesActive;
+  final Map<String, dynamic> riskLimits;
+
+  DashboardSnapshot({
+    required this.serverTime,
+    required this.tradingMode,
+    required this.liveEnvGateOpen,
+    required this.liveArmed,
+    required this.pausedNewEntries,
+    required this.killSwitchActive,
+    required this.wsConnected,
+    required this.equity,
+    required this.balance,
+    required this.unrealizedPnl,
+    required this.realizedPnl,
+    required this.dailyPnl,
+    required this.drawdownPct,
+    required this.totalExposure,
+    required this.positions,
+    required this.strategiesTotal,
+    required this.strategiesActive,
+    required this.riskLimits,
+  });
+
+  factory DashboardSnapshot.fromJson(Map<String, dynamic> j) {
+    return DashboardSnapshot(
+      serverTime: j['server_time']?.toString() ?? '',
+      tradingMode: j['trading_mode']?.toString() ?? 'PAPER',
+      liveEnvGateOpen: j['live_env_gate_open'] == true,
+      liveArmed: j['live_armed'] == true,
+      pausedNewEntries: j['paused_new_entries'] == true,
+      killSwitchActive: j['kill_switch_active'] == true,
+      wsConnected: j['ws_connected'] == true,
+      equity: (j['equity'] as num?)?.toDouble() ?? 0.0,
+      balance: (j['balance'] as num?)?.toDouble() ?? 0.0,
+      unrealizedPnl: (j['unrealized_pnl'] as num?)?.toDouble() ?? 0.0,
+      realizedPnl: (j['realized_pnl'] as num?)?.toDouble() ?? 0.0,
+      dailyPnl: (j['daily_pnl'] as num?)?.toDouble() ?? 0.0,
+      drawdownPct: (j['drawdown_pct'] as num?)?.toDouble() ?? 0.0,
+      totalExposure: (j['total_exposure'] as num?)?.toDouble() ?? 0.0,
+      positions: ((j['positions'] as List?) ?? [])
+          .map((e) => PositionItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      strategiesTotal: (j['strategies_total'] as num?)?.toInt() ?? 0,
+      strategiesActive: (j['strategies_active'] as num?)?.toInt() ?? 0,
+      riskLimits: Map<String, dynamic>.from(j['risk_limits'] ?? {}),
+    );
+  }
+}
+
+class PositionItem {
+  final String symbol;
+  final String side;
+  final String quantity;
+  final String entryPrice;
+  final String markPrice;
+  final String notional;
+  final String unrealizedPnl;
+  final String? stopLoss;
+  final String? takeProfit;
+  final String strategyId;
+
+  PositionItem({
+    required this.symbol,
+    required this.side,
+    required this.quantity,
+    required this.entryPrice,
+    required this.markPrice,
+    required this.notional,
+    required this.unrealizedPnl,
+    this.stopLoss,
+    this.takeProfit,
+    required this.strategyId,
+  });
+
+  factory PositionItem.fromJson(Map<String, dynamic> j) {
+    return PositionItem(
+      symbol: j['symbol']?.toString() ?? '',
+      side: j['side']?.toString() ?? 'FLAT',
+      quantity: j['quantity']?.toString() ?? '0',
+      entryPrice: j['entry_price']?.toString() ?? '0',
+      markPrice: j['mark_price']?.toString() ?? '0',
+      notional: j['notional']?.toString() ?? '0',
+      unrealizedPnl: j['unrealized_pnl']?.toString() ?? '0',
+      stopLoss: j['stop_loss']?.toString(),
+      takeProfit: j['take_profit']?.toString(),
+      strategyId: j['strategy_id']?.toString() ?? '',
+    );
+  }
+}
+
+class StrategyItem {
+  final String id;
+  final String name;
+  final String kind; // RULE | ML | RL
+  final String symbol;
+  final String timeframe;
+  final String sourcePath;
+  final bool enabled;
+  final Map<String, dynamic> params;
+  final Map<String, dynamic>? lastSignal;
+  final String lastError;
+  final String updatedAt;
+
+  StrategyItem({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.symbol,
+    required this.timeframe,
+    required this.sourcePath,
+    required this.enabled,
+    required this.params,
+    this.lastSignal,
+    required this.lastError,
+    required this.updatedAt,
+  });
+
+  factory StrategyItem.fromJson(Map<String, dynamic> j) {
+    return StrategyItem(
+      id: j['id']?.toString() ?? '',
+      name: j['name']?.toString() ?? '',
+      kind: j['kind']?.toString() ?? 'RULE',
+      symbol: j['symbol']?.toString() ?? '',
+      timeframe: j['timeframe']?.toString() ?? '5m',
+      sourcePath: j['source_path']?.toString() ?? '',
+      enabled: j['enabled'] == true,
+      params: Map<String, dynamic>.from(j['params'] ?? {}),
+      lastSignal: j['last_signal'] != null ? Map<String, dynamic>.from(j['last_signal']) : null,
+      lastError: j['last_error']?.toString() ?? '',
+      updatedAt: j['updated_at']?.toString() ?? '',
+    );
+  }
+
+  String get kindLabel {
+    switch (kind) {
+      case 'RL':
+        return '强化学习 RL';
+      case 'ML':
+        return '机器学习 ML';
+      default:
+        return '规则策略';
+    }
+  }
+}
+
+class EquityPoint {
+  final String timestamp;
+  final double equity;
+  final double drawdownPct;
+
+  EquityPoint({required this.timestamp, required this.equity, required this.drawdownPct});
+
+  factory EquityPoint.fromJson(Map<String, dynamic> j) {
+    return EquityPoint(
+      timestamp: j['timestamp']?.toString() ?? '',
+      equity: (j['equity'] as num?)?.toDouble() ?? 0.0,
+      drawdownPct: (j['drawdown_pct'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}

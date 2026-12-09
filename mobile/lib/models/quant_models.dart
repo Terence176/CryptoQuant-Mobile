@@ -1,5 +1,7 @@
 class DashboardSnapshot {
   final String serverTime;
+  final String serverExpiresAt;
+  final int? serverDaysRemaining;
   final String tradingMode;
   final bool liveEnvGateOpen;
   final bool liveArmed;
@@ -20,6 +22,8 @@ class DashboardSnapshot {
 
   DashboardSnapshot({
     required this.serverTime,
+    required this.serverExpiresAt,
+    this.serverDaysRemaining,
     required this.tradingMode,
     required this.liveEnvGateOpen,
     required this.liveArmed,
@@ -42,6 +46,8 @@ class DashboardSnapshot {
   factory DashboardSnapshot.fromJson(Map<String, dynamic> j) {
     return DashboardSnapshot(
       serverTime: j['server_time']?.toString() ?? '',
+      serverExpiresAt: j['server_expires_at']?.toString() ?? '2027-01-09',
+      serverDaysRemaining: (j['server_days_remaining'] as num?)?.toInt(),
       tradingMode: j['trading_mode']?.toString() ?? 'PAPER',
       liveEnvGateOpen: j['live_env_gate_open'] == true,
       liveArmed: j['live_armed'] == true,

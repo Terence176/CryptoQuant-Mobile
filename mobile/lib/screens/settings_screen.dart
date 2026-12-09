@@ -75,6 +75,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _editServerExpiry() async {
+    final ctrl = TextEditingController(text: _snap?.serverExpiresAt ?? '2027-01-09');
+    final newDate = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF101726),
+        title: const Text('更新服务器到期时间'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            labelText: '到期日期 (YYYY-MM-DD)',
+            hintText: '2027-01-09',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('保存')),
+        ],
+      ),
+    );
+    if (newDate == null || newDate.isEmpty) return;
+    try {
+      final updated = await widget.api.updateServerExpiry(newDate);
+      if (mounted) setState(() => _snap = updated);
+      _snack('服务器到期时间已更新为 $newDate');
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
   Future<void> _resetKillSwitch() async {
     final pin = await _askPin('解除急停状态');
     if (pin == null || pin.isEmpty) return;
@@ -103,6 +134,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       children: [
                         ListTile(title: const Text('服务器地址'), subtitle: Text(widget.api.baseUrl)),
+                        ListTile(
+                          title: const Text('服务器到期时间'),
+                          subtitle: Text(
+                            s.serverDaysRemaining != null
+                                ? '${s.serverExpiresAt}（剩余 ${s.serverDaysRemaining} 天）'
+                                : s.serverExpiresAt,
+                            style: TextStyle(
+                              color: (s.serverDaysRemaining ?? 30) <= 3
+                                  ? const Color(0xFFF43F5E)
+                                  : ((s.serverDaysRemaining ?? 30) <= 7 ? const Color(0xFFFBBF24) : const Color(0xFF4ADE80)),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.edit_calendar_outlined, size: 20),
+                            tooltip: '续费后更新到期时间',
+                            onPressed: _editServerExpiry,
+                          ),
+                        ),
                         ListTile(title: const Text('运行模式'), trailing: Text(s.tradingMode, style: const TextStyle(fontWeight: FontWeight.bold))),
                         if (s.tradingMode == 'LIVE')
                           SwitchListTile(

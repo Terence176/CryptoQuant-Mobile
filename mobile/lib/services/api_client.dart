@@ -244,4 +244,9 @@ class QuantApiClient {
     });
     return (res['deployed_count'] as num?)?.toInt() ?? 0;
   }
+
+  Future<DashboardSnapshot> updateServerExpiry(String dateStr) async {
+    final res = await _patch('/api/v1/server/expiry', {'server_expires_at': dateStr});
+    return DashboardSnapshot.fromJson(Map<String, dynamic>.from(res['dashboard']));
+  }
 }

@@ -414,15 +414,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  String _fmtPrice(String? raw) {
+    if (raw == null || raw.isEmpty) return '未设';
+    final v = double.tryParse(raw);
+    if (v == null) return raw;
+    return v.abs() >= 10 ? v.toStringAsFixed(2) : v.toStringAsFixed(4);
+  }
+
   Widget _miniMetric(String label, String val, Color color) {
     return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 11)),
-          const SizedBox(height: 3),
-          Text(val, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w700, fontFeatures: _tabular)),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                val,
+                maxLines: 1,
+                style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w700, fontFeatures: _tabular),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -644,9 +662,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                _miniMetric('开仓均价', p.entryPrice, Colors.white),
-                _miniMetric('当前标记价', p.markPrice, const Color(0xFF38BDF8)),
-                _miniMetric('仓位名义(U)', p.notional, Colors.white),
+                _miniMetric('开仓均价', _fmtPrice(p.entryPrice), Colors.white),
+                _miniMetric('当前标记价', _fmtPrice(p.markPrice), const Color(0xFF38BDF8)),
+                _miniMetric('仓位名义(U)', _fmtPrice(p.notional), Colors.white),
               ],
             ),
 
@@ -662,15 +680,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        '止损 SL: ${p.stopLoss ?? "未设"}${p.distanceToSlPct != null ? " (距${p.distanceToSlPct}%)" : ""}',
-                        style: const TextStyle(color: Color(0xFFF43F5E), fontSize: 11.5, fontWeight: FontWeight.w700, fontFeatures: _tabular),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '止损 SL${p.distanceToSlPct != null ? " (距${p.distanceToSlPct}%)" : ""}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Color(0xFFFB7185), fontSize: 10.5, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _fmtPrice(p.stopLoss),
+                                style: const TextStyle(color: Color(0xFFF43F5E), fontSize: 13, fontWeight: FontWeight.w800, fontFeatures: _tabular),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      Text(
-                        '止盈 TP: ${p.takeProfit ?? "未设"}${p.distanceToTpPct != null ? " (距${p.distanceToTpPct}%)" : ""}',
-                        style: const TextStyle(color: Color(0xFF22C55E), fontSize: 11.5, fontWeight: FontWeight.w700, fontFeatures: _tabular),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '止盈 TP${p.distanceToTpPct != null ? " (距${p.distanceToTpPct}%)" : ""}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Color(0xFF4ADE80), fontSize: 10.5, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                _fmtPrice(p.takeProfit),
+                                style: const TextStyle(color: Color(0xFF22C55E), fontSize: 13, fontWeight: FontWeight.w800, fontFeatures: _tabular),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

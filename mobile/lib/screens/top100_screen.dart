@@ -448,13 +448,20 @@ class _Top100ScreenState extends State<Top100Screen> {
 
   Widget _colStat(String label, String val, Color color) {
     return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 10)),
-          const SizedBox(height: 2),
-          Text(val, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: _tabular)),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 10), maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(val, maxLines: 1, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: _tabular)),
+            ),
+          ],
+        ),
       ),
     );
   }

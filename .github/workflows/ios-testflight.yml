@@ -18,6 +18,10 @@ on:
         required: true
         default: "1.0.0"
 
+concurrency:
+  group: ios-testflight-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build_and_upload:
     runs-on: macos-26

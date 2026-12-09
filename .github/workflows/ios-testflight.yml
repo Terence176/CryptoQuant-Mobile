@@ -50,7 +50,7 @@ jobs:
           if [ ! -d "ios" ]; then
             cp -r lib /tmp/cq_lib && cp -r assets /tmp/cq_assets && cp pubspec.yaml /tmp/cq_pubspec.yaml
             flutter create --platforms=ios --org "$ORG" --project-name cryptoquant_mobile .
-            rm -rf lib test && cp -r /tmp/cq_lib lib && cp -r /tmp/cq_assets assets && cp /tmp/cq_pubspec.yaml pubspec.yaml
+            rm -rf lib test assets && cp -r /tmp/cq_lib lib && cp -r /tmp/cq_assets assets && cp /tmp/cq_pubspec.yaml pubspec.yaml
           fi
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName CryptoQuant" ios/Runner/Info.plist 2>/dev/null || \
             /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string CryptoQuant" ios/Runner/Info.plist

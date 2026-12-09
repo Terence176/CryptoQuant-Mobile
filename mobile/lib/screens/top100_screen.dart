@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/quant_models.dart';
 import '../services/api_client.dart';
+import 'strategy_detail_screen.dart';
 
 class Top100Screen extends StatefulWidget {
   final QuantApiClient api;
@@ -366,11 +367,26 @@ class _Top100ScreenState extends State<Top100Screen> {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => StrategyDetailScreen(
+                api: widget.api,
+                top100Rank: s.rank,
+                title: '${s.family} · ${s.symbol} (${s.timeframe})',
+              ),
+            ),
+          );
+          _load();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -397,6 +413,7 @@ class _Top100ScreenState extends State<Top100Screen> {
                           _tag(s.direction == 'LONG' ? '做多' : '做空', dirColor),
                           _tag('${s.trades}笔', const Color(0xFF38BDF8)),
                           _tag(s.stage, const Color(0xFF94A3B8)),
+                          _tag('规则详情 ›', const Color(0xFF7DD3FC)),
                         ],
                       ),
                     ],
@@ -444,6 +461,7 @@ class _Top100ScreenState extends State<Top100Screen> {
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -471,6 +489,7 @@ class _Top100ScreenState extends State<Top100Screen> {
               child: Text(val, maxLines: 1, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: _tabular)),
             ),
           ],
+        ),
         ),
       ),
     );

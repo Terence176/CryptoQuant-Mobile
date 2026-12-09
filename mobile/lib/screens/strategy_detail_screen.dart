@@ -1,0 +1,455 @@
+import 'package:flutter/material.dart';
+import '../services/api_client.dart';
+
+class StrategyDetailScreen extends StatefulWidget {
+  final QuantApiClient api;
+  final int? top100Rank;
+  final String? strategyId;
+  final String title;
+
+  const StrategyDetailScreen({
+    super.key,
+    required this.api,
+    this.top100Rank,
+    this.strategyId,
+    required this.title,
+  });
+
+  @override
+  State<StrategyDetailScreen> createState() => _StrategyDetailScreenState();
+}
+
+class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
+  static const _tabular = [FontFeature.tabularFigures()];
+  Map<String, dynamic>? _detail;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final data = widget.top100Rank != null
+          ? await widget.api.fetchTop100Detail(widget.top100Rank!)
+          : await widget.api.fetchStrategyDetail(widget.strategyId!);
+      if (mounted) setState(() => _detail = data);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _deployOrToggle() async {
+    final d = _detail;
+    if (d == null) return;
+    setState(() => _busy = true);
+    try {
+      final deployed = d['deployed'] == true;
+      if (!deployed && widget.top100Rank != null) {
+        await widget.api.deployTop100One(widget.top100Rank!, notionalUsdt: 200);
+        _snack('已加入模拟盘并开始 24h 盯盘');
+      } else if (deployed && d['deployed_id'] != null) {
+        final next = !(d['enabled'] == true);
+        await widget.api.toggleStrategy(d['deployed_id'].toString(), next);
+        _snack(next ? '策略已启动运行' : '策略已暂停');
+      }
+      await _load();
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _detail;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_error!, style: const TextStyle(color: Color(0xFFF43F5E))),
+                      const SizedBox(height: 12),
+                      FilledButton(onPressed: _load, child: const Text('重试')),
+                    ],
+                  ),
+                )
+              : d == null
+                  ? const SizedBox.shrink()
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 90),
+                        children: [
+                          _buildHeaderCard(d),
+                          const SizedBox(height: 12),
+                          _buildRuleSection(
+                            title: '开仓进场条件',
+                            subtitle: '满足以下条件时自动开仓',
+                            icon: Icons.login_rounded,
+                            accent: const Color(0xFF22C55E),
+                            rules: List<Map<String, dynamic>>.from(d['entry_rules'] ?? []),
+                          ),
+                          const SizedBox(height: 12),
+                          _buildRuleSection(
+                            title: '止盈与止损离场规则',
+                            subtitle: '风控保护与平仓条件',
+                            icon: Icons.shield_outlined,
+                            accent: const Color(0xFFF43F5E),
+                            rules: List<Map<String, dynamic>>.from(d['exit_rules'] ?? []),
+                          ),
+                          const SizedBox(height: 12),
+                          _buildRuleSection(
+                            title: '手续费与执行方式',
+                            subtitle: '挂单/市价与滑点口径',
+                            icon: Icons.receipt_long_outlined,
+                            accent: const Color(0xFF38BDF8),
+                            rules: List<Map<String, dynamic>>.from(d['execution_rules'] ?? []),
+                          ),
+                          const SizedBox(height: 12),
+                          _buildParamsCard(Map<String, dynamic>.from(d['params'] ?? {})),
+                          if ((d['recent_trades'] as List?)?.isNotEmpty == true) ...[
+                            const SizedBox(height: 12),
+                            _buildRecentTradesCard(List<Map<String, dynamic>>.from(d['recent_trades'])),
+                          ],
+                          if ((d['source_preview'] ?? '').toString().isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            _buildSourceCard(d['source_preview'].toString()),
+                          ],
+                        ],
+                      ),
+                    ),
+      bottomNavigationBar: d == null
+          ? null
+          : SafeArea(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF0B111E),
+                  border: Border(top: BorderSide(color: Color(0xFF1E2B42))),
+                ),
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : _deployOrToggle,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: d['deployed'] == true
+                        ? (d['enabled'] == true ? const Color(0xFF78350F) : const Color(0xFF16A34A))
+                        : const Color(0xFF0EA5E9),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: Icon(
+                    d['deployed'] == true
+                        ? (d['enabled'] == true ? Icons.pause_circle_outline : Icons.play_circle_outline)
+                        : Icons.rocket_launch_rounded,
+                  ),
+                  label: Text(
+                    _busy
+                        ? '处理中...'
+                        : (d['deployed'] == true
+                            ? (d['enabled'] == true ? '暂停该策略运行' : '恢复该策略运行')
+                            : '一键加入模拟盘运行 (200U)'),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildHeaderCard(Map<String, dynamic> d) {
+    final meta = d['top100_meta'] is Map ? Map<String, dynamic>.from(d['top100_meta']) : null;
+    final dir = (d['direction'] ?? 'BOTH').toString();
+    final dirColor = dir == 'LONG' ? const Color(0xFF22C55E) : (dir == 'SHORT' ? const Color(0xFFF43F5E) : const Color(0xFF38BDF8));
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text((d['name'] ?? '').toString(), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _badge((d['symbol'] ?? '').toString(), const Color(0xFFFBBF24)),
+                _badge((d['timeframe'] ?? '').toString(), const Color(0xFFA78BFA)),
+                _badge((d['direction_cn'] ?? dir).toString(), dirColor),
+                _badge('家族 ${d['family'] ?? ''}', const Color(0xFF38BDF8)),
+                if (meta != null && meta['year'] != null)
+                  _badge(meta['year'] == '连续' ? '跨年连续' : '${meta['year']}年回测', const Color(0xFF94A3B8)),
+                if (meta != null && meta['trades'] != null) _badge('${meta['trades']}笔样本', const Color(0xFF38BDF8)),
+              ],
+            ),
+            if (meta != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                decoration: BoxDecoration(color: const Color(0xFF0B111E), borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  children: [
+                    _metric('历史收益', '+${(meta['return_pct'] ?? 0).toStringAsFixed(1)}%', const Color(0xFF22C55E)),
+                    _metric('最大回撤', '${meta['max_drawdown_pct'] != null ? "${(meta['max_drawdown_pct'] as num).toStringAsFixed(1)}%" : "—"}', const Color(0xFFFBBF24)),
+                    _metric('历史胜率', '${meta['win_rate_pct'] != null ? "${(meta['win_rate_pct'] as num).toStringAsFixed(1)}%" : "—"}', const Color(0xFF38BDF8)),
+                    _metric('夏普', '${meta['sharpe'] != null ? (meta['sharpe'] as num).toStringAsFixed(2) : "—"}', const Color(0xFFE2E8F0)),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRuleSection({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color accent,
+    required List<Map<String, dynamic>> rules,
+  }) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: accent, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                      Text(subtitle, style: const TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ...rules.asMap().entries.map((entry) {
+              final idx = entry.key + 1;
+              final r = entry.value;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0B111E),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: accent.withValues(alpha: 0.22)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 20,
+                      height: 20,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), shape: BoxShape.circle),
+                      child: Text('$idx', style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text((r['title'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                          const SizedBox(height: 4),
+                          Text((r['detail'] ?? '').toString(), style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12, height: 1.45)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildParamsCard(Map<String, dynamic> params) {
+    const labels = {
+      'lookback': '突破回看K线数',
+      'ema_fast': '快线 EMA 周期',
+      'ema_slow': '慢线 EMA 周期',
+      'volume_window': '均量窗口周期',
+      'volume_threshold': '放量倍数阈值',
+      'stop_loss_pct': '止损百分比 (%)',
+      'take_profit_pct': '止盈百分比 (%)',
+      'notional': '单笔名义仓位 (U)',
+      'direction': '交易方向',
+    };
+    final entries = params.entries.where((e) => e.key != 'rank' && e.key != 'family').toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.tune_rounded, color: Color(0xFFFBBF24), size: 18),
+                SizedBox(width: 8),
+                Text('策略核心参数明细', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: entries.map((e) {
+                final k = labels[e.key] ?? e.key;
+                return Container(
+                  width: 152,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(color: const Color(0xFF0B111E), borderRadius: BorderRadius.circular(8)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(k, style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 2),
+                      Text('${e.value}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, fontFeatures: _tabular)),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecentTradesCard(List<Map<String, dynamic>> trades) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('该策略近期模拟盘成交 (${trades.length})', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            ...trades.take(10).map((t) {
+              final pnl = double.tryParse((t['realized_pnl'] ?? '0').toString()) ?? 0.0;
+              final ts = (t['created_at'] ?? '').toString();
+              final shortTs = ts.length >= 16 ? ts.substring(5, 16).replaceAll('T', ' ') : ts;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: const Color(0xFF0B111E), borderRadius: BorderRadius.circular(8)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('${t['action']} · ${t['price']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, fontFeatures: _tabular)),
+                        Text(shortTs, style: const TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('手续费 ${t['fee']} U', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+                        if (pnl != 0)
+                          Text(
+                            '净盈亏 ${pnl >= 0 ? "+" : ""}${pnl.toStringAsFixed(2)} U',
+                            style: TextStyle(color: pnl >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E), fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
+                      ],
+                    ),
+                    if ((t['reason'] ?? '').toString().isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(t['reason'].toString(), style: const TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                    ],
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSourceCard(String code) {
+    return Card(
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 2),
+          leading: const Icon(Icons.code_rounded, color: Color(0xFF94A3B8), size: 18),
+          title: const Text('查看策略核心源码 (Python)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+          children: [
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: const Color(0xFF070B14), borderRadius: BorderRadius.circular(8)),
+              child: SelectableText(
+                code,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: Color(0xFFCBD5E1), height: 1.4),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _badge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(6)),
+      child: Text(text, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
+    );
+  }
+
+  Widget _metric(String label, String val, Color color) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(val, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w800, fontFeatures: _tabular)),
+          ),
+        ],
+      ),
+    );
+  }
+}

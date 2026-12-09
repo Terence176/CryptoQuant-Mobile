@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../models/quant_models.dart';
 import '../services/api_client.dart';
+import 'strategy_detail_screen.dart';
 
 class StrategiesScreen extends StatefulWidget {
   final QuantApiClient api;
@@ -312,13 +313,33 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
                                         Text('错误: ${s.lastError}', style: const TextStyle(color: Color(0xFFEF4444), fontSize: 12)),
                                       ],
                                       const SizedBox(height: 10),
-                                      Align(
-                                        alignment: Alignment.centerRight,
-                                        child: TextButton.icon(
-                                          onPressed: () => _editParams(s),
-                                          icon: const Icon(Icons.tune, size: 18),
-                                          label: const Text('调参优化'),
-                                        ),
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.end,
+                                        children: [
+                                          TextButton.icon(
+                                            onPressed: () async {
+                                              await Navigator.push(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) => StrategyDetailScreen(
+                                                    api: widget.api,
+                                                    strategyId: s.id,
+                                                    title: s.name,
+                                                  ),
+                                                ),
+                                              );
+                                              _load();
+                                            },
+                                            icon: const Icon(Icons.menu_book_outlined, size: 17),
+                                            label: const Text('查看规则'),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          TextButton.icon(
+                                            onPressed: () => _editParams(s),
+                                            icon: const Icon(Icons.tune, size: 18),
+                                            label: const Text('调参优化'),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),

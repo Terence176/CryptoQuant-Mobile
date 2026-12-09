@@ -3,6 +3,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../models/quant_models.dart';
 import '../services/api_client.dart';
+import 'strategy_detail_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final QuantApiClient api;
@@ -17,6 +18,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   static const _tabular = [FontFeature.tabularFigures()];
   DashboardSnapshot? _snap;
   List<EquityPoint> _curve = [];
+  String _curveRange = '1d'; // 1d | 7d | 1m | 3m | 1y | all | custom
+  String? _customSince;
+  double _periodPnl = 0.0;
+  double _periodRetPct = 0.0;
+  double _periodMaxDdPct = 0.0;
+  bool _curveLoading = false;
   bool _loading = true;
   String? _error;
   StreamSubscription? _sub;
@@ -49,11 +56,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _error = null;
     });
     try {
-      final results = await Future.wait([widget.api.fetchDashboard(), widget.api.fetchEquityCurve()]);
+      final results = await Future.wait([
+        widget.api.fetchDashboard(),
+        widget.api.fetchEquityCurve(range: _curveRange == 'custom' ? 'all' : _curveRange, since: _curveRange == 'custom' ? _customSince : null),
+      ]);
       if (mounted) {
+        final curveData = results[1] as Map<String, dynamic>;
         setState(() {
           _snap = results[0] as DashboardSnapshot;
-          _curve = results[1] as List<EquityPoint>;
+          _curve = List<EquityPoint>.from(curveData['points'] ?? []);
+          _periodPnl = ((curveData['period_pnl'] ?? 0) as num).toDouble();
+          _periodRetPct = ((curveData['period_return_pct'] ?? 0) as num).toDouble();
+          _periodMaxDdPct = ((curveData['period_max_drawdown_pct'] ?? 0) as num).toDouble();
         });
       }
     } catch (e) {
@@ -61,6 +75,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _selectCurveRange(String rangeKey) async {
+    if (rangeKey == 'custom') {
+      final now = DateTime.now();
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: _customSince != null ? (DateTime.tryParse(_customSince!) ?? now.subtract(const Duration(days: 7))) : now.subtract(const Duration(days: 7)),
+        firstDate: DateTime(2024, 1, 1),
+        lastDate: now,
+        helpText: '选择起始日期（自该日起展示权益变化）',
+      );
+      if (picked == null) return;
+      final ds = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+      setState(() {
+        _curveRange = 'custom';
+        _customSince = ds;
+        _curveLoading = true;
+      });
+    } else {
+      setState(() {
+        _curveRange = rangeKey;
+        _curveLoading = true;
+      });
+    }
+    try {
+      final curveData = await widget.api.fetchEquityCurve(
+        range: _curveRange == 'custom' ? 'all' : _curveRange,
+        since: _curveRange == 'custom' ? _customSince : null,
+      );
+      if (mounted) {
+        setState(() {
+          _curve = List<EquityPoint>.from(curveData['points'] ?? []);
+          _periodPnl = ((curveData['period_pnl'] ?? 0) as num).toDouble();
+          _periodRetPct = ((curveData['period_return_pct'] ?? 0) as num).toDouble();
+          _periodMaxDdPct = ((curveData['period_max_drawdown_pct'] ?? 0) as num).toDouble();
+        });
+      }
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _curveLoading = false);
+    }
+  }
+
+  String _fmtAxisTime(String iso) {
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return '';
+    if (_curveRange == '1d') {
+      return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    }
+    return '${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+  }
+
+  String _fmtTooltipTime(String iso) {
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return iso;
+    return '${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
   }
 
   Future<void> _togglePause() async {
@@ -482,60 +555,180 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildEquityChart() {
+    final isUp = _periodPnl >= 0;
+    final lineColor = isUp ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
+    final ranges = [
+      ('1d', '近1天'),
+      ('7d', '近7天'),
+      ('1m', '近1月'),
+      ('3m', '近3月'),
+      ('1y', '近1年'),
+      ('all', '全部'),
+      ('custom', _curveRange == 'custom' && _customSince != null ? '自${_customSince!.substring(5)}' : '自选日'),
+    ];
+
+    double minY = 0;
+    double maxY = 100;
+    if (_curve.isNotEmpty) {
+      minY = _curve.map((e) => e.equity).reduce((a, b) => a < b ? a : b);
+      maxY = _curve.map((e) => e.equity).reduce((a, b) => a > b ? a : b);
+      final pad = (maxY - minY).abs() < 1e-6 ? (maxY * 0.002 + 1.0) : (maxY - minY) * 0.14;
+      minY -= pad;
+      maxY += pad;
+    }
+
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(15),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('实时权益曲线', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                Text('${_curve.length} 个采样点', style: const TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                const Text('权益变化曲线', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                if (_curve.length >= 2)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: lineColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${isUp ? "+" : ""}${_periodPnl.toStringAsFixed(2)}U (${isUp ? "+" : ""}${_periodRetPct.toStringAsFixed(2)}%)',
+                      style: TextStyle(color: lineColor, fontSize: 11.5, fontWeight: FontWeight.w700, fontFeatures: _tabular),
+                    ),
+                  ),
               ],
             ),
-            const SizedBox(height: 14),
-            SizedBox(
-              height: 165,
-              child: _curve.length < 2
-                  ? const Center(child: Text('引擎每 30 秒记录一次权益快照，稍后自动绘制', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)))
-                  : LineChart(
-                      LineChartData(
-                        gridData: FlGridData(
-                          show: true,
-                          drawVerticalLine: false,
-                          getDrawingHorizontalLine: (_) => const FlLine(color: Color(0xFF1A253A), strokeWidth: 1),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: ranges.map((pair) {
+                  final active = _curveRange == pair.$1;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _selectCurveRange(pair.$1),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: active ? const Color(0xFF1E3A5F) : const Color(0xFF0B111E),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: active ? const Color(0xFF38BDF8) : const Color(0xFF1E2B42)),
                         ),
-                        titlesData: const FlTitlesData(show: false),
-                        borderData: FlBorderData(show: false),
-                        lineTouchData: LineTouchData(
-                          touchTooltipData: LineTouchTooltipData(
-                            getTooltipItems: (spots) => spots
-                                .map((s) => LineTooltipItem('${s.y.toStringAsFixed(2)} USDT', const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)))
-                                .toList(),
+                        child: Text(
+                          pair.$2,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                            color: active ? const Color(0xFF7DD3FC) : const Color(0xFF94A3B8),
                           ),
                         ),
-                        lineBarsData: [
-                          LineChartBarData(
-                            spots: [for (int i = 0; i < _curve.length; i++) FlSpot(i.toDouble(), _curve[i].equity)],
-                            isCurved: true,
-                            color: const Color(0xFF38BDF8),
-                            barWidth: 2.4,
-                            dotData: const FlDotData(show: false),
-                            belowBarData: BarAreaData(
-                              show: true,
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [const Color(0xFF38BDF8).withValues(alpha: 0.25), const Color(0xFF38BDF8).withValues(alpha: 0.0)],
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ),
+                  );
+                }).toList(),
+              ),
             ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 185,
+              child: _curveLoading
+                  ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                  : _curve.length < 2
+                      ? const Center(child: Text('该时间段暂无足够权益快照，引擎每 30 秒自动记录', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)))
+                      : LineChart(
+                          LineChartData(
+                            minY: minY,
+                            maxY: maxY,
+                            gridData: FlGridData(
+                              show: true,
+                              drawVerticalLine: false,
+                              getDrawingHorizontalLine: (_) => const FlLine(color: Color(0xFF1A253A), strokeWidth: 1),
+                            ),
+                            titlesData: FlTitlesData(
+                              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                              leftTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 52,
+                                  interval: ((maxY - minY) / 3).clamp(0.1, 1e9),
+                                  getTitlesWidget: (val, meta) {
+                                    if (val <= minY + 1e-6 || val >= maxY - 1e-6) return const SizedBox.shrink();
+                                    return Text(
+                                      val >= 1000 ? '${(val / 1000).toStringAsFixed(2)}k' : val.toStringAsFixed(1),
+                                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 9.5, fontFeatures: _tabular),
+                                    );
+                                  },
+                                ),
+                              ),
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 22,
+                                  interval: ((_curve.length - 1) / 3).clamp(1.0, 1e9),
+                                  getTitlesWidget: (val, meta) {
+                                    final idx = val.round().clamp(0, _curve.length - 1);
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        _fmtAxisTime(_curve[idx].timestamp),
+                                        style: const TextStyle(color: Color(0xFF64748B), fontSize: 9.5, fontFeatures: _tabular),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                            borderData: FlBorderData(show: false),
+                            lineTouchData: LineTouchData(
+                              touchTooltipData: LineTouchTooltipData(
+                                getTooltipItems: (spots) => spots.map((s) {
+                                  final idx = s.x.round().clamp(0, _curve.length - 1);
+                                  final pt = _curve[idx];
+                                  final diff = pt.equity - _curve.first.equity;
+                                  return LineTooltipItem(
+                                    '${_fmtTooltipTime(pt.timestamp)}\n${pt.equity.toStringAsFixed(2)} U (${diff >= 0 ? "+" : ""}${diff.toStringAsFixed(2)})',
+                                    const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                            lineBarsData: [
+                              LineChartBarData(
+                                spots: [for (int i = 0; i < _curve.length; i++) FlSpot(i.toDouble(), _curve[i].equity)],
+                                isCurved: true,
+                                preventCurveOverShooting: true,
+                                color: lineColor,
+                                barWidth: 2.2,
+                                dotData: const FlDotData(show: false),
+                                belowBarData: BarAreaData(
+                                  show: true,
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [lineColor.withValues(alpha: 0.24), lineColor.withValues(alpha: 0.0)],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+            ),
+            if (_curve.length >= 2) ...[
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('区间最大回撤 ${_periodMaxDdPct.toStringAsFixed(2)}%', style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5)),
+                  Text('${_curve.length} 个采样点 · 长按图表查看精确时间', style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5)),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -607,12 +800,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(p.symbol, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                      Text(p.strategyName, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11), overflow: TextOverflow.ellipsis),
-                    ],
+                  child: GestureDetector(
+                    onTap: p.strategyId.isEmpty
+                        ? null
+                        : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => StrategyDetailScreen(api: widget.api, strategyId: p.strategyId, title: p.strategyName),
+                              ),
+                            ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.symbol, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(p.strategyName, style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11), overflow: TextOverflow.ellipsis),
+                            ),
+                            if (p.strategyId.isNotEmpty) const Icon(Icons.chevron_right, size: 13, color: Color(0xFF38BDF8)),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 Column(

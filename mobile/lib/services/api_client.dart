@@ -206,10 +206,21 @@ class QuantApiClient {
 
   Future<DashboardSnapshot> fetchDashboard() async => DashboardSnapshot.fromJson(await _get('/api/v1/dashboard'));
 
-  Future<List<EquityPoint>> fetchEquityCurve() async {
-    final data = await _get('/api/v1/equity-curve?limit=200');
-    return ((data['items'] as List?) ?? []).map((e) => EquityPoint.fromJson(Map<String, dynamic>.from(e))).toList();
+  Future<Map<String, dynamic>> fetchEquityCurve({String range = '1d', String? since, int limit = 240}) async {
+    final q = <String, String>{'limit': '$limit', 'range': range};
+    if (since != null && since.isNotEmpty) q['since'] = since;
+    final qs = Uri(queryParameters: q).query;
+    final data = await _get('/api/v1/equity-curve?$qs');
+    final pts = ((data['items'] as List?) ?? []).map((e) => EquityPoint.fromJson(Map<String, dynamic>.from(e))).toList();
+    return {
+      ...data,
+      'points': pts,
+    };
   }
+
+  Future<Map<String, dynamic>> fetchTop100Detail(int rank) async => _get('/api/v1/top100/$rank/detail');
+
+  Future<Map<String, dynamic>> fetchStrategyDetail(String strategyId) async => _get('/api/v1/strategies/$strategyId/detail');
 
   Future<List<StrategyItem>> fetchStrategies() async {
     final data = await _get('/api/v1/strategies');

@@ -258,14 +258,23 @@ class _Top100ScreenState extends State<Top100Screen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('命中 ${_items.length} 条', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontFeatures: _tabular)),
-                    Text('最高 +${bestRet.toStringAsFixed(1)}%', style: const TextStyle(color: Color(0xFF22C55E), fontSize: 11, fontWeight: FontWeight.w600, fontFeatures: _tabular)),
-                    Text('均胜率 ${avgWin != null ? "${avgWin.toStringAsFixed(1)}%" : "—"}', style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontFeatures: _tabular)),
-                    Text('最低回撤 ${minMdd != null ? "${minMdd.toStringAsFixed(1)}%" : "—"}', style: const TextStyle(color: Color(0xFFFBBF24), fontSize: 11, fontFeatures: _tabular)),
-                  ],
+                SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      children: [
+                        Text('命中 ${_items.length} 条', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontFeatures: _tabular)),
+                        const SizedBox(width: 12),
+                        Text('最高 +${bestRet.toStringAsFixed(1)}%', style: const TextStyle(color: Color(0xFF22C55E), fontSize: 11, fontWeight: FontWeight.w600, fontFeatures: _tabular)),
+                        const SizedBox(width: 12),
+                        Text('均胜率 ${avgWin != null ? "${avgWin.toStringAsFixed(1)}%" : "—"}', style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontFeatures: _tabular)),
+                        const SizedBox(width: 12),
+                        Text('最低回撤 ${minMdd != null ? "${minMdd.toStringAsFixed(1)}%" : "—"}', style: const TextStyle(color: Color(0xFFFBBF24), fontSize: 11, fontFeatures: _tabular)),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -386,6 +395,7 @@ class _Top100ScreenState extends State<Top100Screen> {
                           _tag(s.year == '连续' ? '跨年连续' : '${s.year}年', const Color(0xFF38BDF8)),
                           _tag(s.timeframe, const Color(0xFFA78BFA)),
                           _tag(s.direction == 'LONG' ? '做多' : '做空', dirColor),
+                          _tag('${s.trades}笔', const Color(0xFF38BDF8)),
                           _tag(s.stage, const Color(0xFF94A3B8)),
                         ],
                       ),

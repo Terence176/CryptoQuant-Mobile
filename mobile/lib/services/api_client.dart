@@ -303,8 +303,23 @@ class QuantApiClient {
     });
   }
 
-  Future<List<Top100Strategy>> fetchTop100() async {
-    final data = await _get('/api/v1/top100?limit=100');
+  Future<List<Top100Strategy>> fetchTop100({
+    String year = 'ALL',
+    String timeframe = 'ALL',
+    String symbol = 'ALL',
+    String direction = 'ALL',
+    String sortBy = 'return_pct',
+    int limit = 100,
+  }) async {
+    final qs = Uri(queryParameters: {
+      'year': year,
+      'timeframe': timeframe,
+      'symbol': symbol,
+      'direction': direction,
+      'sort_by': sortBy,
+      'limit': limit.toString(),
+    }).query;
+    final data = await _get('/api/v1/top100?$qs');
     return ((data['items'] as List?) ?? [])
         .map((e) => Top100Strategy.fromJson(Map<String, dynamic>.from(e)))
         .toList();

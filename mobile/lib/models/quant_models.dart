@@ -138,12 +138,14 @@ class PositionItem {
 
 class Top100Strategy {
   final int rank;
+  final int displayRank;
   final String sid;
   final String stage;
   final String family;
   final String symbol;
   final String timeframe;
   final String direction;
+  final String year;
   final String period;
   final double returnPct;
   final double? maxDrawdownPct;
@@ -155,12 +157,14 @@ class Top100Strategy {
 
   Top100Strategy({
     required this.rank,
+    required this.displayRank,
     required this.sid,
     required this.stage,
     required this.family,
     required this.symbol,
     required this.timeframe,
     required this.direction,
+    required this.year,
     required this.period,
     required this.returnPct,
     this.maxDrawdownPct,
@@ -172,14 +176,17 @@ class Top100Strategy {
   });
 
   factory Top100Strategy.fromJson(Map<String, dynamic> j) {
+    final r = (j['rank'] as num?)?.toInt() ?? 0;
     return Top100Strategy(
-      rank: (j['rank'] as num?)?.toInt() ?? 0,
+      rank: r,
+      displayRank: (j['display_rank'] as num?)?.toInt() ?? r,
       sid: j['sid']?.toString() ?? '',
       stage: j['stage']?.toString() ?? '',
       family: j['family']?.toString() ?? '',
       symbol: j['symbol']?.toString() ?? 'BTCUSDT',
       timeframe: j['timeframe']?.toString() ?? '15m',
       direction: j['direction']?.toString() ?? 'BOTH',
+      year: j['year']?.toString() ?? '连续',
       period: j['period']?.toString() ?? '',
       returnPct: (j['return_pct'] as num?)?.toDouble() ?? 0.0,
       maxDrawdownPct: (j['max_drawdown_pct'] as num?)?.toDouble(),

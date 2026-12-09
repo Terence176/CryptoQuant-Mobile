@@ -490,7 +490,6 @@ class _Top100ScreenState extends State<Top100Screen> {
             ),
           ],
         ),
-        ),
       ),
     );
   }

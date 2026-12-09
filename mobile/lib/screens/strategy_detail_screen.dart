@@ -212,7 +212,7 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
                 decoration: BoxDecoration(color: const Color(0xFF0B111E), borderRadius: BorderRadius.circular(10)),
                 child: Row(
                   children: [
-                    _metric('历史收益', '+${(meta['return_pct'] ?? 0).toStringAsFixed(1)}%', const Color(0xFF22C55E)),
+                    _metric('历史收益', '+${((meta['return_pct'] ?? 0) as num).toStringAsFixed(1)}%', const Color(0xFF22C55E)),
                     _metric('最大回撤', '${meta['max_drawdown_pct'] != null ? "${(meta['max_drawdown_pct'] as num).toStringAsFixed(1)}%" : "—"}', const Color(0xFFFBBF24)),
                     _metric('历史胜率', '${meta['win_rate_pct'] != null ? "${(meta['win_rate_pct'] as num).toStringAsFixed(1)}%" : "—"}', const Color(0xFF38BDF8)),
                     _metric('夏普', '${meta['sharpe'] != null ? (meta['sharpe'] as num).toStringAsFixed(2) : "—"}', const Color(0xFFE2E8F0)),

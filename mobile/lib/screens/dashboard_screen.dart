@@ -656,7 +656,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 sideTitles: SideTitles(
                                   showTitles: true,
                                   reservedSize: 52,
-                                  interval: ((maxY - minY) / 3).clamp(0.1, 1e9),
+                                  interval: ((maxY - minY) / 3).clamp(0.1, 1e9).toDouble(),
                                   getTitlesWidget: (val, meta) {
                                     if (val <= minY + 1e-6 || val >= maxY - 1e-6) return const SizedBox.shrink();
                                     return Text(
@@ -670,9 +670,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 sideTitles: SideTitles(
                                   showTitles: true,
                                   reservedSize: 22,
-                                  interval: ((_curve.length - 1) / 3).clamp(1.0, 1e9),
+                                  interval: ((_curve.length - 1) / 3).clamp(1.0, 1e9).toDouble(),
                                   getTitlesWidget: (val, meta) {
-                                    final idx = val.round().clamp(0, _curve.length - 1);
+                                    final idx = val.round().clamp(0, _curve.length - 1).toInt();
                                     return Padding(
                                       padding: const EdgeInsets.only(top: 4),
                                       child: Text(
@@ -688,7 +688,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             lineTouchData: LineTouchData(
                               touchTooltipData: LineTouchTooltipData(
                                 getTooltipItems: (spots) => spots.map((s) {
-                                  final idx = s.x.round().clamp(0, _curve.length - 1);
+                                  final idx = s.x.round().clamp(0, _curve.length - 1).toInt();
                                   final pt = _curve[idx];
                                   final diff = pt.equity - _curve.first.equity;
                                   return LineTooltipItem(

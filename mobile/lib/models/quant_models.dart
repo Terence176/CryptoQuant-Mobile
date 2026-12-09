@@ -73,9 +73,17 @@ class PositionItem {
   final String markPrice;
   final String notional;
   final String unrealizedPnl;
+  final double roePct;
   final String? stopLoss;
   final String? takeProfit;
+  final double? distanceToSlPct;
+  final double? distanceToTpPct;
   final String strategyId;
+  final String strategyName;
+  final String entryReason;
+  final String stopLossRule;
+  final int leverage;
+  final String openedAt;
 
   PositionItem({
     required this.symbol,
@@ -85,9 +93,17 @@ class PositionItem {
     required this.markPrice,
     required this.notional,
     required this.unrealizedPnl,
+    required this.roePct,
     this.stopLoss,
     this.takeProfit,
+    this.distanceToSlPct,
+    this.distanceToTpPct,
     required this.strategyId,
+    required this.strategyName,
+    required this.entryReason,
+    required this.stopLossRule,
+    required this.leverage,
+    required this.openedAt,
   });
 
   factory PositionItem.fromJson(Map<String, dynamic> j) {
@@ -99,9 +115,73 @@ class PositionItem {
       markPrice: j['mark_price']?.toString() ?? '0',
       notional: j['notional']?.toString() ?? '0',
       unrealizedPnl: j['unrealized_pnl']?.toString() ?? '0',
+      roePct: (j['roe_pct'] as num?)?.toDouble() ?? 0.0,
       stopLoss: j['stop_loss']?.toString(),
       takeProfit: j['take_profit']?.toString(),
+      distanceToSlPct: (j['distance_to_sl_pct'] as num?)?.toDouble(),
+      distanceToTpPct: (j['distance_to_tp_pct'] as num?)?.toDouble(),
       strategyId: j['strategy_id']?.toString() ?? '',
+      strategyName: j['strategy_name']?.toString() ?? j['strategy_id']?.toString() ?? '',
+      entryReason: j['entry_reason']?.toString() ?? '',
+      stopLossRule: j['stop_loss_rule']?.toString() ?? '',
+      leverage: (j['leverage'] as num?)?.toInt() ?? 1,
+      openedAt: j['opened_at']?.toString() ?? '',
+    );
+  }
+}
+
+class Top100Strategy {
+  final int rank;
+  final String sid;
+  final String stage;
+  final String family;
+  final String symbol;
+  final String timeframe;
+  final String direction;
+  final String period;
+  final double returnPct;
+  final double? maxDrawdownPct;
+  final int trades;
+  final double? winRatePct;
+  final double? sharpe;
+  final String stopId;
+  final bool deployed;
+
+  Top100Strategy({
+    required this.rank,
+    required this.sid,
+    required this.stage,
+    required this.family,
+    required this.symbol,
+    required this.timeframe,
+    required this.direction,
+    required this.period,
+    required this.returnPct,
+    this.maxDrawdownPct,
+    required this.trades,
+    this.winRatePct,
+    this.sharpe,
+    required this.stopId,
+    required this.deployed,
+  });
+
+  factory Top100Strategy.fromJson(Map<String, dynamic> j) {
+    return Top100Strategy(
+      rank: (j['rank'] as num?)?.toInt() ?? 0,
+      sid: j['sid']?.toString() ?? '',
+      stage: j['stage']?.toString() ?? '',
+      family: j['family']?.toString() ?? '',
+      symbol: j['symbol']?.toString() ?? 'BTCUSDT',
+      timeframe: j['timeframe']?.toString() ?? '15m',
+      direction: j['direction']?.toString() ?? 'BOTH',
+      period: j['period']?.toString() ?? '',
+      returnPct: (j['return_pct'] as num?)?.toDouble() ?? 0.0,
+      maxDrawdownPct: (j['max_drawdown_pct'] as num?)?.toDouble(),
+      trades: (j['trades'] as num?)?.toInt() ?? 0,
+      winRatePct: (j['win_rate_pct'] as num?)?.toDouble(),
+      sharpe: (j['sharpe'] as num?)?.toDouble(),
+      stopId: j['stop_id']?.toString() ?? 'S0',
+      deployed: j['deployed'] == true,
     );
   }
 }
@@ -109,7 +189,7 @@ class PositionItem {
 class StrategyItem {
   final String id;
   final String name;
-  final String kind; // RULE | ML | RL
+  final String kind;
   final String symbol;
   final String timeframe;
   final String sourcePath;

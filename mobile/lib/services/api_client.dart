@@ -211,4 +211,37 @@ class QuantApiClient {
   Future<Map<String, dynamic>> updateRiskLimits(String pin, Map<String, dynamic> updates) async {
     return _patch('/api/v1/risk/limits', {'pin': pin, 'updates': updates});
   }
+
+  Future<DashboardSnapshot> closePosition(String symbol) async {
+    final res = await _post('/api/v1/positions/$symbol/close');
+    return DashboardSnapshot.fromJson(Map<String, dynamic>.from(res['dashboard']));
+  }
+
+  Future<void> updatePositionStops(String symbol, {double? stopLoss, double? takeProfit}) async {
+    await _patch('/api/v1/positions/$symbol/stops', {
+      'stop_loss': stopLoss,
+      'take_profit': takeProfit,
+    });
+  }
+
+  Future<List<Top100Strategy>> fetchTop100() async {
+    final data = await _get('/api/v1/top100?limit=100');
+    return ((data['items'] as List?) ?? [])
+        .map((e) => Top100Strategy.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<void> deployTop100One(int rank, {double notional = 200}) async {
+    await _post('/api/v1/top100/$rank/deploy?notional_usdt=$notional');
+  }
+
+  Future<int> deployTop100Batch({int count = 5, double notional = 200}) async {
+    final res = await _post('/api/v1/top100/deploy-top', {
+      'count': count,
+      'notional_usdt': notional,
+      'stop_loss_pct': 1.5,
+      'take_profit_pct': 3.5,
+    });
+    return (res['deployed_count'] as num?)?.toInt() ?? 0;
+  }
 }

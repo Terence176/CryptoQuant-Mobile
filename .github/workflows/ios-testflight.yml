@@ -42,9 +42,9 @@ jobs:
         run: |
           ORG="${APP_BUNDLE_ID%.*}"
           if [ ! -d "ios" ]; then
-            cp -r lib /tmp/cq_lib && cp pubspec.yaml /tmp/cq_pubspec.yaml
+            cp -r lib /tmp/cq_lib && cp -r assets /tmp/cq_assets && cp pubspec.yaml /tmp/cq_pubspec.yaml
             flutter create --platforms=ios --org "$ORG" --project-name cryptoquant_mobile .
-            rm -rf lib test && cp -r /tmp/cq_lib lib && cp /tmp/cq_pubspec.yaml pubspec.yaml
+            rm -rf lib test && cp -r /tmp/cq_lib lib && cp -r /tmp/cq_assets assets && cp /tmp/cq_pubspec.yaml pubspec.yaml
           fi
           /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName CryptoQuant" ios/Runner/Info.plist 2>/dev/null || \
             /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string CryptoQuant" ios/Runner/Info.plist
@@ -55,10 +55,11 @@ jobs:
             sed -i '' "s/DEVELOPMENT_TEAM = [^;]*/DEVELOPMENT_TEAM = ${APPLE_TEAM_ID}/g" ios/Runner.xcodeproj/project.pbxproj
           fi
 
-      - name: Install Flutter packages & analyze
+      - name: Install Flutter packages, generate App Icon & analyze
         working-directory: mobile
         run: |
           flutter pub get
+          dart run flutter_launcher_icons
           flutter analyze --no-fatal-infos
 
       - name: Build Flutter iOS release assets & pods (unsigned)

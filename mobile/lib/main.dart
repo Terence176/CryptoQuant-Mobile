@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'services/api_client.dart';
 import 'screens/login_screen.dart';
 import 'screens/dashboard_screen.dart';
+import 'screens/top100_screen.dart';
 import 'screens/strategies_screen.dart';
 import 'screens/activity_screen.dart';
 import 'screens/settings_screen.dart';
@@ -17,23 +18,31 @@ class CryptoQuantApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'CryptoQuant 监控',
+      title: 'CryptoQuant',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0B0F17),
+        scaffoldBackgroundColor: const Color(0xFF070B14),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF070B14),
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          centerTitle: false,
+          titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFFF1F5F9)),
+        ),
         colorScheme: const ColorScheme.dark(
           primary: Color(0xFF22C55E),
           secondary: Color(0xFF38BDF8),
-          error: Color(0xFFEF4444),
-          surface: Color(0xFF131A26),
+          error: Color(0xFFF43F5E),
+          surface: Color(0xFF101726),
         ),
         cardTheme: const CardThemeData(
-          color: Color(0xFF131A26),
+          color: Color(0xFF101726),
           elevation: 0,
+          margin: EdgeInsets.zero,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(14)),
-            side: BorderSide(color: Color(0xFF1F2A3D)),
+            borderRadius: BorderRadius.all(Radius.circular(16)),
+            side: BorderSide(color: Color(0xFF1E2B42)),
           ),
         ),
         useMaterial3: true,
@@ -109,6 +118,7 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     final pages = [
       DashboardScreen(api: widget.api),
+      Top100Screen(api: widget.api),
       StrategiesScreen(api: widget.api),
       ActivityScreen(api: widget.api),
       SettingsScreen(api: widget.api, onLogout: widget.onLogout),
@@ -116,16 +126,24 @@ class _MainShellState extends State<MainShell> {
 
     return Scaffold(
       body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF111827),
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: '总览'),
-          NavigationDestination(icon: Icon(Icons.psychology_outlined), selectedIcon: Icon(Icons.psychology), label: '策略/AI'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: '成交/告警'),
-          NavigationDestination(icon: Icon(Icons.shield_outlined), selectedIcon: Icon(Icons.shield), label: '风控/设置'),
-        ],
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Color(0xFF1A253A), width: 1)),
+        ),
+        child: NavigationBar(
+          height: 66,
+          backgroundColor: const Color(0xFF0A101D),
+          indicatorColor: const Color(0xFF192842),
+          selectedIndex: _index,
+          onDestinationSelected: (i) => setState(() => _index = i),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.candlestick_chart_outlined), selectedIcon: Icon(Icons.candlestick_chart, color: Color(0xFF38BDF8)), label: '总览'),
+            NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events, color: Color(0xFFFBBF24)), label: 'Top100'),
+            NavigationDestination(icon: Icon(Icons.psychology_outlined), selectedIcon: Icon(Icons.psychology, color: Color(0xFF22C55E)), label: '策略/AI'),
+            NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long, color: Color(0xFF38BDF8)), label: '流水'),
+            NavigationDestination(icon: Icon(Icons.shield_outlined), selectedIcon: Icon(Icons.shield, color: Color(0xFFF43F5E)), label: '风控'),
+          ],
+        ),
       ),
     );
   }

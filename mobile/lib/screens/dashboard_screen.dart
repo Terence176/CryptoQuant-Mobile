@@ -14,6 +14,7 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  static const _tabular = [FontFeature.tabularFigures()];
   DashboardSnapshot? _snap;
   List<EquityPoint> _curve = [];
   bool _loading = true;
@@ -67,24 +68,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
     try {
       final updated = await widget.api.setPaused(!_snap!.pausedNewEntries);
       if (mounted) setState(() => _snap = updated);
+      _snack(updated.pausedNewEntries ? '已暂停全部新开仓' : '已恢复新开仓');
     } catch (e) {
-      _snack(e.toString());
+      _snack(e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
   Future<void> _openKillSwitchDialog() async {
     final pinCtrl = TextEditingController();
-    bool closeAll = false;
+    bool closeAll = true;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) => AlertDialog(
-          title: const Text('紧急停止 (Kill Switch)', style: TextStyle(color: Color(0xFFEF4444))),
+          backgroundColor: const Color(0xFF101726),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Color(0xFFF43F5E)),
+              SizedBox(width: 8),
+              Text('紧急急停 (Kill Switch)', style: TextStyle(color: Color(0xFFF43F5E), fontSize: 17)),
+            ],
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('将立即停止所有策略新开仓并锁定实盘写权限。'),
-              const SizedBox(height: 12),
+              const Text('将立即暂停全部策略新开仓并锁定实盘写权限。', style: TextStyle(color: Color(0xFFCBD5E1))),
+              const SizedBox(height: 10),
               CheckboxListTile(
                 value: closeAll,
                 contentPadding: EdgeInsets.zero,
@@ -95,14 +104,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 controller: pinCtrl,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '安全控制 PIN 码', border: OutlineInputBorder()),
+                decoration: const InputDecoration(labelText: '6 位安全控制 PIN 码', border: OutlineInputBorder()),
               ),
             ],
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF43F5E)),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('确认急停'),
             ),
@@ -114,7 +123,88 @@ class _DashboardScreenState extends State<DashboardScreen> {
       try {
         final updated = await widget.api.triggerKillSwitch(pinCtrl.text.trim(), closePositions: closeAll);
         if (mounted) setState(() => _snap = updated);
-        _snack('已触发紧急停止');
+        _snack('已触发紧急急停');
+      } catch (e) {
+        _snack(e.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
+
+  Future<void> _closeSinglePosition(PositionItem pos) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF101726),
+        title: Text('市价平仓 ${pos.symbol}'),
+        content: Text('确定按当前标记价 ${pos.markPrice} 立即平掉 ${pos.side == 'LONG' ? '多单' : '空单'} (${pos.quantity}) 吗？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF43F5E)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('确认平仓'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      try {
+        final updated = await widget.api.closePosition(pos.symbol);
+        if (mounted) setState(() => _snap = updated);
+        _snack('已平仓 ${pos.symbol}');
+      } catch (e) {
+        _snack(e.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
+
+  Future<void> _editPositionStops(PositionItem pos) async {
+    final slCtrl = TextEditingController(text: pos.stopLoss ?? '');
+    final tpCtrl = TextEditingController(text: pos.takeProfit ?? '');
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF101726),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(left: 20, right: 20, top: 20, bottom: MediaQuery.of(ctx).viewInsets.bottom + 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('调整止损 / 止盈 · ${pos.symbol}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Text('开仓价 ${pos.entryPrice} · 当前标记价 ${pos.markPrice}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+            const SizedBox(height: 16),
+            TextField(
+              controller: slCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: '止损价 (SL)', border: OutlineInputBorder(), prefixIcon: Icon(Icons.shield_outlined, color: Color(0xFFF43F5E))),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: tpCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: '止盈价 (TP)', border: OutlineInputBorder(), prefixIcon: Icon(Icons.flag_outlined, color: Color(0xFF22C55E))),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('保存最新止损止盈'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true) {
+      try {
+        await widget.api.updatePositionStops(
+          pos.symbol,
+          stopLoss: double.tryParse(slCtrl.text.trim()),
+          takeProfit: double.tryParse(tpCtrl.text.trim()),
+        );
+        await _refresh();
+        _snack('止损/止盈已更新');
       } catch (e) {
         _snack(e.toString().replaceFirst('Exception: ', ''));
       }
@@ -128,18 +218,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = _snap;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('CryptoQuant 总览'),
+        title: Row(
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: widget.api.wsLive ? const Color(0xFF22C55E) : const Color(0xFFFBBF24),
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Text('CryptoQuant'),
+          ],
+        ),
         actions: [
-          if (_snap != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Chip(
-                label: Text(_snap!.tradingMode, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                backgroundColor: _snap!.tradingMode == 'LIVE'
-                    ? (_snap!.liveArmed ? const Color(0xFFEF4444) : Colors.orange)
-                    : const Color(0xFF1E3A5F),
+          if (s != null)
+            Container(
+              margin: const EdgeInsets.only(right: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: s.tradingMode == 'LIVE'
+                    ? const Color(0xFF4C0519)
+                    : const Color(0xFF0E2A47),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: s.tradingMode == 'LIVE' ? const Color(0xFFF43F5E) : const Color(0xFF38BDF8),
+                ),
+              ),
+              child: Text(
+                s.tradingMode == 'PAPER' ? 'PAPER 模拟盘' : (s.tradingMode == 'TESTNET' ? 'TESTNET 测试网' : 'LIVE 实盘'),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: s.tradingMode == 'LIVE' ? const Color(0xFFFDA4AF) : const Color(0xFF7DD3FC),
+                ),
               ),
             ),
         ],
@@ -149,23 +265,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
           : RefreshIndicator(
               onRefresh: _refresh,
               child: ListView(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
                 children: [
                   if (_error != null)
-                    Card(
-                      color: const Color(0xFF3F1D2B),
-                      child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: const Color(0xFF3F1D2B), borderRadius: BorderRadius.circular(12)),
+                      child: Text(_error!, style: const TextStyle(color: Color(0xFFFDA4AF))),
                     ),
-                  if (_snap != null) ...[
-                    _buildStatusBanner(_snap!),
+                  if (s != null) ...[
+                    _buildHeroEquityCard(s),
                     const SizedBox(height: 12),
-                    _buildMetricsGrid(_snap!),
-                    const SizedBox(height: 12),
-                    _buildQuickControls(_snap!),
+                    _buildEmergencyBar(s),
                     const SizedBox(height: 14),
                     _buildEquityChart(),
-                    const SizedBox(height: 14),
-                    _buildPositionsSection(_snap!),
+                    const SizedBox(height: 16),
+                    _buildPositionsHeader(s),
+                    const SizedBox(height: 10),
+                    if (s.positions.isEmpty)
+                      _buildEmptyPositionsCard(s)
+                    else
+                      ...s.positions.map(_buildProPositionCard),
                   ],
                 ],
               ),
@@ -173,73 +294,147 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildStatusBanner(DashboardSnapshot s) {
-    final isKill = s.killSwitchActive;
-    final color = isKill ? const Color(0xFFEF4444) : (s.pausedNewEntries ? Colors.orange : const Color(0xFF22C55E));
-    final text = isKill
-        ? '急停生效中（所有交易已阻断）'
-        : (s.pausedNewEntries ? '已暂停新开仓（持仓保护中）' : '24h 引擎运行正常 · 活跃策略 ${s.strategiesActive}/${s.strategiesTotal}');
-    return Card(
-      child: ListTile(
-        leading: Icon(Icons.circle, color: color, size: 14),
-        title: Text(text, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-        subtitle: Text('实时推送: ${widget.api.wsLive ? "已连接" : "轮询"} · 敞口: ${s.totalExposure.toStringAsFixed(2)} USDT'),
+  Widget _buildHeroEquityCard(DashboardSnapshot s) {
+    final pnlPos = s.dailyPnl >= 0;
+    final pnlColor = pnlPos ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
+    final dayPct = s.equity > 0 ? (s.dailyPnl / s.equity * 100) : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF13223A), Color(0xFF0D1526)],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFF233654)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('账户总权益 (USDT)', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12, fontWeight: FontWeight.w500)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: s.killSwitchActive
+                      ? const Color(0xFF4C0519)
+                      : (s.pausedNewEntries ? const Color(0xFF422006) : const Color(0xFF052E16)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  s.killSwitchActive ? '急停中' : (s.pausedNewEntries ? '已暂停开仓' : '运行中 · ${s.strategiesActive}策略'),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: s.killSwitchActive
+                        ? const Color(0xFFF43F5E)
+                        : (s.pausedNewEntries ? const Color(0xFFFBBF24) : const Color(0xFF4ADE80)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            s.equity.toStringAsFixed(2),
+            style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -0.5, fontFeatures: _tabular),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: pnlColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '今日 ${pnlPos ? "+" : ""}${s.dailyPnl.toStringAsFixed(2)} (${pnlPos ? "+" : ""}${dayPct.toStringAsFixed(2)}%)',
+                  style: TextStyle(color: pnlColor, fontSize: 12, fontWeight: FontWeight.w700, fontFeatures: _tabular),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '回撤 ${(s.drawdownPct * 100).toStringAsFixed(2)}%',
+                  style: TextStyle(
+                    color: s.drawdownPct > 0.05 ? const Color(0xFFF43F5E) : const Color(0xFFCBD5E1),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: _tabular,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Divider(height: 1, color: Color(0xFF1E2F4A)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _miniMetric('可用余额', s.balance.toStringAsFixed(2), Colors.white),
+              _miniMetric('浮动盈亏', '${s.unrealizedPnl >= 0 ? "+" : ""}${s.unrealizedPnl.toStringAsFixed(2)}',
+                  s.unrealizedPnl >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
+              _miniMetric('当前敞口', s.totalExposure.toStringAsFixed(1), const Color(0xFF38BDF8)),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildMetricsGrid(DashboardSnapshot s) {
-    Widget tile(String label, String value, Color valueColor) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
-              const SizedBox(height: 6),
-              Text(value, style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: valueColor)),
-            ],
-          ),
-        ),
-      );
-    }
-
-    Color pnlColor(double v) => v > 0 ? const Color(0xFF22C55E) : (v < 0 ? const Color(0xFFEF4444) : Colors.white);
-
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.95,
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      children: [
-        tile('总权益 (USDT)', s.equity.toStringAsFixed(2), Colors.white),
-        tile('当日盈亏', '${s.dailyPnl >= 0 ? "+" : ""}${s.dailyPnl.toStringAsFixed(2)}', pnlColor(s.dailyPnl)),
-        tile('浮动盈亏', '${s.unrealizedPnl >= 0 ? "+" : ""}${s.unrealizedPnl.toStringAsFixed(2)}', pnlColor(s.unrealizedPnl)),
-        tile('当前回撤', '${(s.drawdownPct * 100).toStringAsFixed(2)}%', s.drawdownPct > 0.05 ? const Color(0xFFEF4444) : Colors.amber),
-      ],
+  Widget _miniMetric(String label, String val, Color color) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+          const SizedBox(height: 3),
+          Text(val, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w700, fontFeatures: _tabular)),
+        ],
+      ),
     );
   }
 
-  Widget _buildQuickControls(DashboardSnapshot s) {
+  Widget _buildEmergencyBar(DashboardSnapshot s) {
     return Row(
       children: [
         Expanded(
           child: OutlinedButton.icon(
             onPressed: _togglePause,
-            icon: Icon(s.pausedNewEntries ? Icons.play_arrow : Icons.pause),
-            label: Text(s.pausedNewEntries ? '恢复新开仓' : '暂停新开仓'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              side: BorderSide(color: s.pausedNewEntries ? const Color(0xFF22C55E) : const Color(0xFFFBBF24)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            icon: Icon(s.pausedNewEntries ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                color: s.pausedNewEntries ? const Color(0xFF22C55E) : const Color(0xFFFBBF24)),
+            label: Text(
+              s.pausedNewEntries ? '恢复新开仓' : '紧急暂停开仓',
+              style: TextStyle(color: s.pausedNewEntries ? const Color(0xFF22C55E) : const Color(0xFFFBBF24), fontWeight: FontWeight.w600),
+            ),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFE11D48),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
             onPressed: _openKillSwitchDialog,
-            icon: const Icon(Icons.warning_amber_rounded),
-            label: const Text('紧急急停'),
+            icon: const Icon(Icons.gpp_bad_outlined, size: 19),
+            label: const Text('紧急急停/平仓', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ),
       ],
@@ -249,29 +444,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildEquityChart() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('净值曲线', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('实时权益曲线', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                Text('${_curve.length} 个采样点', style: const TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+              ],
+            ),
+            const SizedBox(height: 14),
             SizedBox(
-              height: 170,
+              height: 165,
               child: _curve.length < 2
-                  ? const Center(child: Text('等待更多净值快照...', style: TextStyle(color: Colors.white54)))
+                  ? const Center(child: Text('引擎每 30 秒记录一次权益快照，稍后自动绘制', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)))
                   : LineChart(
                       LineChartData(
-                        gridData: const FlGridData(show: true, drawVerticalLine: false),
+                        gridData: FlGridData(
+                          show: true,
+                          drawVerticalLine: false,
+                          getDrawingHorizontalLine: (_) => const FlLine(color: Color(0xFF1A253A), strokeWidth: 1),
+                        ),
                         titlesData: const FlTitlesData(show: false),
                         borderData: FlBorderData(show: false),
+                        lineTouchData: LineTouchData(
+                          touchTooltipData: LineTouchTooltipData(
+                            getTooltipItems: (spots) => spots
+                                .map((s) => LineTooltipItem('${s.y.toStringAsFixed(2)} USDT', const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)))
+                                .toList(),
+                          ),
+                        ),
                         lineBarsData: [
                           LineChartBarData(
                             spots: [for (int i = 0; i < _curve.length; i++) FlSpot(i.toDouble(), _curve[i].equity)],
                             isCurved: true,
                             color: const Color(0xFF38BDF8),
-                            barWidth: 2.2,
+                            barWidth: 2.4,
                             dotData: const FlDotData(show: false),
-                            belowBarData: BarAreaData(show: true, color: const Color(0xFF38BDF8).withValues(alpha: 0.14)),
+                            belowBarData: BarAreaData(
+                              show: true,
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [const Color(0xFF38BDF8).withValues(alpha: 0.25), const Color(0xFF38BDF8).withValues(alpha: 0.0)],
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -283,49 +502,208 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildPositionsSection(DashboardSnapshot s) {
+  Widget _buildPositionsHeader(DashboardSnapshot s) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text('模拟盘实时持仓 (${s.positions.length})', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        const Text('含开仓逻辑与止损轨道', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+      ],
+    );
+  }
+
+  Widget _buildEmptyPositionsCard(DashboardSnapshot s) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+        child: Column(
+          children: [
+            const Icon(Icons.radar_rounded, size: 36, color: Color(0xFF38BDF8)),
+            const SizedBox(height: 10),
+            const Text('当前空仓 · 策略正在 24h 盯盘中', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+            const SizedBox(height: 4),
+            Text(
+              s.strategiesActive > 0
+                  ? '已有 ${s.strategiesActive} 个策略运行中，触发信号后将自动模拟开仓并显示止损位'
+                  : '前往底部「Top100」标签页，一键启动历史高收益策略模拟盘',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProPositionCard(PositionItem p) {
+    final pnl = double.tryParse(p.unrealizedPnl) ?? 0.0;
+    final isLong = p.side == 'LONG';
+    final sideColor = isLong ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
+    final pnlColor = pnl >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
+
+    // Compute normalized position of markPrice between SL and TP (0.0 = at SL, 1.0 = at TP)
+    double? progress;
+    final sl = double.tryParse(p.stopLoss ?? '');
+    final tp = double.tryParse(p.takeProfit ?? '');
+    final mark = double.tryParse(p.markPrice);
+    if (sl != null && tp != null && mark != null && (tp - sl).abs() > 1e-9) {
+      progress = ((mark - sl) / (tp - sl)).clamp(0.0, 1.0);
+    }
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(15),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('当前持仓 (${s.positions.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-            const SizedBox(height: 8),
-            if (s.positions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: Text('当前空仓', style: TextStyle(color: Colors.white54))),
-              )
-            else
-              ...s.positions.map((p) {
-                final pnl = double.tryParse(p.unrealizedPnl) ?? 0;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Row(
+            // Row 1: Symbol + Direction + Leverage + PnL/ROE
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: sideColor.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(6)),
+                  child: Text('${isLong ? "做多" : "做空"} ${p.leverage}x', style: TextStyle(color: sideColor, fontWeight: FontWeight.w700, fontSize: 12)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(p.symbol, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: p.side == 'LONG' ? const Color(0xFF14532D) : const Color(0xFF7F1D1D),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(p.side == 'LONG' ? '多' : '空', style: const TextStyle(fontSize: 11)),
+                      Text(p.symbol, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      Text(p.strategyName, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11), overflow: TextOverflow.ellipsis),
+                    ],
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${pnl >= 0 ? "+" : ""}${pnl.toStringAsFixed(2)} USDT',
+                      style: TextStyle(color: pnlColor, fontSize: 15, fontWeight: FontWeight.w800, fontFeatures: _tabular),
+                    ),
+                    Text(
+                      '${p.roePct >= 0 ? "+" : ""}${p.roePct.toStringAsFixed(2)}%',
+                      style: TextStyle(color: pnlColor, fontSize: 12, fontWeight: FontWeight.w600, fontFeatures: _tabular),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+
+            // Row 2: Entry Reason box (怎么开的仓)
+            if (p.entryReason.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF162033),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFF233552)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.bolt_rounded, size: 15, color: Color(0xFF38BDF8)),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '开仓逻辑：${p.entryReason}',
+                        style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12, height: 1.35),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // Row 3: Price strip
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                _miniMetric('开仓均价', p.entryPrice, Colors.white),
+                _miniMetric('当前标记价', p.markPrice, const Color(0xFF38BDF8)),
+                _miniMetric('仓位名义(U)', p.notional, Colors.white),
+              ],
+            ),
+
+            // Row 4: Visual SL <-> TP Track Bar (止损到哪里)
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B111E),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '止损 SL: ${p.stopLoss ?? "未设"}${p.distanceToSlPct != null ? " (距${p.distanceToSlPct}%)" : ""}',
+                        style: const TextStyle(color: Color(0xFFF43F5E), fontSize: 11.5, fontWeight: FontWeight.w700, fontFeatures: _tabular),
+                      ),
+                      Text(
+                        '止盈 TP: ${p.takeProfit ?? "未设"}${p.distanceToTpPct != null ? " (距${p.distanceToTpPct}%)" : ""}',
+                        style: const TextStyle(color: Color(0xFF22C55E), fontSize: 11.5, fontWeight: FontWeight.w700, fontFeatures: _tabular),
                       ),
                     ],
                   ),
-                  subtitle: Text('开仓 ${p.entryPrice} · 标记 ${p.markPrice} · 数量 ${p.quantity}'),
-                  trailing: Text(
-                    '${pnl >= 0 ? "+" : ""}${pnl.toStringAsFixed(2)}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: pnl >= 0 ? const Color(0xFF22C55E) : const Color(0xFFEF4444),
+                  if (progress != null) ...[
+                    const SizedBox(height: 7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 6,
+                        backgroundColor: const Color(0xFF3F1D2B),
+                        valueColor: AlwaysStoppedAnimation<Color>(progress < 0.25 ? const Color(0xFFF43F5E) : const Color(0xFF22C55E)),
+                      ),
                     ),
+                  ],
+                  if (p.stopLossRule.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text('止损规则：${p.stopLossRule}', style: const TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                  ],
+                ],
+              ),
+            ),
+
+            // Row 5: Single-position quick actions
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _editPositionStops(p),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      side: const BorderSide(color: Color(0xFF2A3B58)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: const Icon(Icons.tune, size: 16),
+                    label: const Text('调止损/止盈', style: TextStyle(fontSize: 12)),
                   ),
-                );
-              }),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => _closeSinglePosition(p),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF3F1D2B),
+                      foregroundColor: const Color(0xFFFDA4AF),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 16),
+                    label: const Text('一键平仓', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

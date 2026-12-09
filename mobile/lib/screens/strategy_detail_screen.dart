@@ -56,7 +56,7 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
     try {
       final deployed = d['deployed'] == true;
       if (!deployed && widget.top100Rank != null) {
-        await widget.api.deployTop100One(widget.top100Rank!, notionalUsdt: 200);
+        await widget.api.deployTop100One(widget.top100Rank!, notional: 200);
         _snack('已加入模拟盘并开始 24h 盯盘');
       } else if (deployed && d['deployed_id'] != null) {
         final next = !(d['enabled'] == true);
@@ -213,9 +213,9 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
                 child: Row(
                   children: [
                     _metric('历史收益', '+${((meta['return_pct'] ?? 0) as num).toStringAsFixed(1)}%', const Color(0xFF22C55E)),
-                    _metric('最大回撤', '${meta['max_drawdown_pct'] != null ? "${(meta['max_drawdown_pct'] as num).toStringAsFixed(1)}%" : "—"}', const Color(0xFFFBBF24)),
-                    _metric('历史胜率', '${meta['win_rate_pct'] != null ? "${(meta['win_rate_pct'] as num).toStringAsFixed(1)}%" : "—"}', const Color(0xFF38BDF8)),
-                    _metric('夏普', '${meta['sharpe'] != null ? (meta['sharpe'] as num).toStringAsFixed(2) : "—"}', const Color(0xFFE2E8F0)),
+                    _metric('最大回撤', meta['max_drawdown_pct'] != null ? '${(meta['max_drawdown_pct'] as num).toStringAsFixed(1)}%' : '—', const Color(0xFFFBBF24)),
+                    _metric('历史胜率', meta['win_rate_pct'] != null ? '${(meta['win_rate_pct'] as num).toStringAsFixed(1)}%' : '—', const Color(0xFF38BDF8)),
+                    _metric('夏普', meta['sharpe'] != null ? (meta['sharpe'] as num).toStringAsFixed(2) : '—', const Color(0xFFE2E8F0)),
                   ],
                 ),
               ),

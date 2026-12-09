@@ -56,6 +56,8 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string CryptoQuant" ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" ios/Runner/Info.plist 2>/dev/null || \
             /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :NSFaceIDUsageDescription 使用面容ID快速安全解锁CryptoQuant量化监控终端" ios/Runner/Info.plist 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string 使用面容ID快速安全解锁CryptoQuant量化监控终端" ios/Runner/Info.plist
           sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER = [^;]*/PRODUCT_BUNDLE_IDENTIFIER = ${APP_BUNDLE_ID}/g" ios/Runner.xcodeproj/project.pbxproj
           if [ -n "$APPLE_TEAM_ID" ]; then
             sed -i '' "s/DEVELOPMENT_TEAM = [^;]*/DEVELOPMENT_TEAM = ${APPLE_TEAM_ID}/g" ios/Runner.xcodeproj/project.pbxproj

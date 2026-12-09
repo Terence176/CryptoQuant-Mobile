@@ -153,6 +153,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onPressed: _editServerExpiry,
                           ),
                         ),
+                        SwitchListTile(
+                          title: const Text('面容 ID (Face ID) 解锁'),
+                          subtitle: Text(
+                            widget.api.rememberUntil.isNotEmpty
+                                ? '本设备免密有效至 ${widget.api.rememberUntil.substring(0, 10)}（记住 ${widget.api.rememberDays} 天）'
+                                : '开启后每次打开 App 用面容 ID 快速进入',
+                          ),
+                          value: widget.api.faceIdEnabled,
+                          onChanged: (v) async {
+                            try {
+                              await widget.api.setFaceIdEnabled(v);
+                              if (mounted) setState(() {});
+                              _snack(v ? '已开启面容 ID 解锁' : '已关闭面容 ID 解锁');
+                            } catch (e) {
+                              _snack(e.toString().replaceFirst('Exception: ', ''));
+                            }
+                          },
+                        ),
+                        ListTile(
+                          title: const Text('云端热更新配置'),
+                          subtitle: Text('版本 ${widget.api.hotConfig['config_version'] ?? '已同步'} · 下拉即可拉取最新云端功能'),
+                          trailing: TextButton(
+                            onPressed: () async {
+                              await widget.api.fetchHotConfig();
+                              if (mounted) setState(() {});
+                              _snack('已从新加坡服务器拉取最新热更新配置');
+                            },
+                            child: const Text('检查热更'),
+                          ),
+                        ),
                         ListTile(title: const Text('运行模式'), trailing: Text(s.tradingMode, style: const TextStyle(fontWeight: FontWeight.bold))),
                         if (s.tradingMode == 'LIVE')
                           SwitchListTile(

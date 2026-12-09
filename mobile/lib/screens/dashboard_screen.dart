@@ -275,6 +275,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Text(_error!, style: const TextStyle(color: Color(0xFFFDA4AF))),
                     ),
                   if (s != null) ...[
+                    if ((widget.api.hotConfig['announcement'] ?? '').toString().isNotEmpty)
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0E2A47),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.5)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.campaign_rounded, size: 17, color: Color(0xFF38BDF8)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                widget.api.hotConfig['announcement'].toString(),
+                                style: const TextStyle(fontSize: 12, color: Color(0xFFE0F2FE)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     _buildHeroEquityCard(s),
                     const SizedBox(height: 12),
                     _buildEmergencyBar(s),

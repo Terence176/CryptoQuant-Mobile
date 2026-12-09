@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../models/quant_models.dart';
@@ -8,18 +9,59 @@ import '../models/quant_models.dart';
 class QuantApiClient {
   String baseUrl = '';
   String token = '';
+  bool faceIdEnabled = false;
+  int rememberDays = 30;
+  String rememberUntil = '';
+  Map<String, dynamic> hotConfig = {};
+  final LocalAuthentication _localAuth = LocalAuthentication();
   WebSocketChannel? _channel;
   final StreamController<Map<String, dynamic>> _eventController = StreamController.broadcast();
   Stream<Map<String, dynamic>> get events => _eventController.stream;
   bool wsLive = false;
 
-  Future<bool> restoreSession() async {
+  Future<bool> canUseBiometrics() async {
+    try {
+      return await _localAuth.canCheckBiometrics || await _localAuth.isDeviceSupported();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> authenticateFaceId({String reason = '使用面容 ID 解锁 CryptoQuant'}) async {
+    try {
+      return await _localAuth.authenticate(
+        localizedReason: reason,
+        options: const AuthenticationOptions(biometricOnly: false, stickyAuth: true),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> hasRememberedSession() async {
     final prefs = await SharedPreferences.getInstance();
     baseUrl = prefs.getString('cq_server_url') ?? '';
     token = prefs.getString('cq_jwt_token') ?? '';
+    faceIdEnabled = prefs.getBool('cq_faceid_enabled') ?? false;
+    rememberDays = prefs.getInt('cq_remember_days') ?? 30;
+    rememberUntil = prefs.getString('cq_remember_until') ?? '';
     if (baseUrl.isEmpty || token.isEmpty) return false;
+    if (rememberUntil.isNotEmpty) {
+      final exp = DateTime.tryParse(rememberUntil);
+      if (exp != null && DateTime.now().isAfter(exp)) return false;
+    }
+    return true;
+  }
+
+  Future<bool> restoreSession({bool requireFaceId = true}) async {
+    if (!await hasRememberedSession()) return false;
+    if (requireFaceId && faceIdEnabled) {
+      final passed = await authenticateFaceId();
+      if (!passed) return false;
+    }
     try {
       await fetchDashboard();
+      await fetchHotConfig();
       connectWebSocket();
       return true;
     } catch (_) {
@@ -27,13 +69,24 @@ class QuantApiClient {
     }
   }
 
-  Future<void> login(String serverUrl, String username, String password) async {
+  Future<void> login(
+    String serverUrl,
+    String username,
+    String password, {
+    int days = 30,
+    bool enableFaceId = false,
+  }) async {
     final cleaned = serverUrl.trim().replaceAll(RegExp(r'/+$'), '');
     final resp = await http
         .post(
           Uri.parse('$cleaned/api/v1/auth/login'),
           headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'username': username.trim(), 'password': password}),
+          body: jsonEncode({
+            'username': username.trim(),
+            'password': password,
+            'remember_days': days,
+            'device_name': 'iPhone (Apple ID)',
+          }),
         )
         .timeout(const Duration(seconds: 12));
     if (resp.statusCode != 200) {
@@ -42,10 +95,35 @@ class QuantApiClient {
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
     baseUrl = cleaned;
     token = data['access_token'] as String;
+    rememberDays = days;
+    faceIdEnabled = enableFaceId;
+    final until = DateTime.now().add(Duration(days: days)).toIso8601String();
+    rememberUntil = until;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('cq_server_url', baseUrl);
     await prefs.setString('cq_jwt_token', token);
+    await prefs.setInt('cq_remember_days', days);
+    await prefs.setBool('cq_faceid_enabled', enableFaceId);
+    await prefs.setString('cq_remember_until', until);
+    await fetchHotConfig();
     connectWebSocket();
+  }
+
+  Future<void> setFaceIdEnabled(bool enabled) async {
+    if (enabled) {
+      final ok = await authenticateFaceId(reason: '验证面容 ID 以开启快速登录');
+      if (!ok) throw Exception('面容 ID 验证未通过或当前设备不支持');
+    }
+    faceIdEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('cq_faceid_enabled', enabled);
+  }
+
+  Future<Map<String, dynamic>> fetchHotConfig() async {
+    try {
+      hotConfig = await _get('/api/v1/app/config');
+    } catch (_) {}
+    return hotConfig;
   }
 
   Future<void> logout() async {
@@ -53,6 +131,7 @@ class QuantApiClient {
     token = '';
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('cq_jwt_token');
+    await prefs.remove('cq_remember_until');
   }
 
   Map<String, String> get _headers => {

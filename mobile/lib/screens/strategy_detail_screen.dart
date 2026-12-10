@@ -105,6 +105,10 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
                         children: [
                           _buildHeaderCard(d),
                           const SizedBox(height: 12),
+                          _buildLivePerformanceCard(d),
+                          const SizedBox(height: 12),
+                          _buildPositionHistorySection(d),
+                          const SizedBox(height: 12),
                           _buildRuleSection(
                             title: '开仓进场条件',
                             subtitle: '满足以下条件时自动开仓',
@@ -220,6 +224,181 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
                 ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _fmtTs(String? iso) {
+    if (iso == null || iso.isEmpty) return '—';
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return iso;
+    return '${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+
+  Widget _buildLivePerformanceCard(Map<String, dynamic> d) {
+    final perf = d['performance_summary'] is Map ? Map<String, dynamic>.from(d['performance_summary']) : <String, dynamic>{};
+    final totalPnl = ((perf['total_pnl'] ?? 0) as num).toDouble();
+    final realized = ((perf['realized_pnl'] ?? 0) as num).toDouble();
+    final unrealized = ((perf['unrealized_pnl'] ?? 0) as num).toDouble();
+    final closedCnt = ((perf['closed_count'] ?? 0) as num).toInt();
+    final openCnt = ((perf['open_count'] ?? 0) as num).toInt();
+    final wins = ((perf['wins'] ?? 0) as num).toInt();
+    final losses = ((perf['losses'] ?? 0) as num).toInt();
+    final winRate = perf['win_rate_pct'] != null ? (perf['win_rate_pct'] as num).toDouble() : null;
+    final fees = ((perf['total_fees'] ?? 0) as num).toDouble();
+    final pnlColor = totalPnl >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.analytics_outlined, color: Color(0xFF38BDF8), size: 18),
+                    SizedBox(width: 6),
+                    Text('自运行以来实测表现', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+                Text(
+                  openCnt > 0 ? '持仓中 $openCnt · 已平 $closedCnt 笔' : '已平仓 $closedCnt 笔',
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                const Text('总体盈亏 ', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+                Text(
+                  '${totalPnl >= 0 ? "+" : ""}${totalPnl.toStringAsFixed(2)} USDT',
+                  style: TextStyle(color: pnlColor, fontSize: 22, fontWeight: FontWeight.w800, fontFeatures: _tabular),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(color: const Color(0xFF0B111E), borderRadius: BorderRadius.circular(10)),
+              child: Row(
+                children: [
+                  _metric('已实现', '${realized >= 0 ? "+" : ""}${realized.toStringAsFixed(2)}', realized >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
+                  _metric('当前浮盈', '${unrealized >= 0 ? "+" : ""}${unrealized.toStringAsFixed(2)}', unrealized >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
+                  _metric('实测胜率', winRate != null ? '${winRate.toStringAsFixed(1)}% ($wins/$losses)' : '—', const Color(0xFF38BDF8)),
+                  _metric('手续费', fees.toStringAsFixed(2), const Color(0xFFCBD5E1)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPositionHistorySection(Map<String, dynamic> d) {
+    final history = ((d['position_history'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e)).toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.history_rounded, color: Color(0xFFFBBF24), size: 18),
+                    SizedBox(width: 6),
+                    Text('该策略仓位历史 (每笔盈亏)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+                Text('${history.length} 笔', style: const TextStyle(color: Color(0xFF64748B), fontSize: 11.5)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (history.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+                decoration: BoxDecoration(color: const Color(0xFF0B111E), borderRadius: BorderRadius.circular(10)),
+                child: const Text(
+                  '该策略自启动以来尚无已平仓记录，触发止盈/止损或反转平仓后会按笔记录在这里。',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                ),
+              )
+            else
+              ...history.map((h) {
+                final isLong = (h['side'] ?? 'LONG').toString().toUpperCase() == 'LONG';
+                final sideColor = isLong ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
+                final pnl = ((h['realized_pnl'] ?? 0) as num).toDouble();
+                final roe = ((h['roe_pct'] ?? 0) as num).toDouble();
+                final pnlColor = pnl >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0B111E),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF1E2B42)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 20,
+                            height: 20,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(color: sideColor, borderRadius: BorderRadius.circular(4)),
+                            child: Text(isLong ? '买' : '卖', style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                          ),
+                          const SizedBox(width: 6),
+                          Text('${h['symbol']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                          const SizedBox(width: 6),
+                          Text('持仓 ${h['holding_text'] ?? "—"}', style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5)),
+                          const Spacer(),
+                          Text(
+                            '${pnl >= 0 ? "+" : ""}${pnl.toStringAsFixed(2)} U (${roe >= 0 ? "+" : ""}${roe.toStringAsFixed(2)}%)',
+                            style: TextStyle(color: pnlColor, fontWeight: FontWeight.w800, fontSize: 12.5, fontFeatures: _tabular),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('开 ${h['entry_price']} → 平 ${h['close_price']}', style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5, fontFeatures: _tabular)),
+                          Text('量 ${h['quantity']} · 费 ${h['total_fee']}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontFeatures: _tabular)),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('${_fmtTs(h['opened_at']?.toString())} → ${_fmtTs(h['closed_at']?.toString())}',
+                              style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5, fontFeatures: _tabular)),
+                        ],
+                      ),
+                      if ((h['close_reason'] ?? '').toString().isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(h['close_reason'].toString(), style: const TextStyle(color: Color(0xFF64748B), fontSize: 10.5), maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ],
+                    ],
+                  ),
+                );
+              }),
           ],
         ),
       ),

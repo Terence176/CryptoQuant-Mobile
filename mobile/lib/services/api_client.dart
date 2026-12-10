@@ -204,6 +204,12 @@ class QuantApiClient {
     return jsonDecode(resp.body) as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> _delete(String path) async {
+    final resp = await http.delete(Uri.parse('$baseUrl$path'), headers: _headers).timeout(const Duration(seconds: 15));
+    if (resp.statusCode != 200) throw Exception(_extractError(resp));
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
   Future<DashboardSnapshot> fetchDashboard() async => DashboardSnapshot.fromJson(await _get('/api/v1/dashboard'));
 
   Future<Map<String, dynamic>> fetchEquityCurve({String range = '1d', String? since, int limit = 240}) async {
@@ -258,6 +264,15 @@ class QuantApiClient {
   Future<StrategyItem> updateStrategyParams(String id, Map<String, dynamic> params) async {
     final data = await _patch('/api/v1/strategies/$id/params', {'params': params});
     return StrategyItem.fromJson(data);
+  }
+
+  Future<void> removeStrategy(String id) async {
+    await _delete('/api/v1/strategies/$id');
+  }
+
+  Future<Map<String, dynamic>> fetchPositionHistory({String symbol = 'ALL', int limit = 100}) async {
+    final qs = Uri(queryParameters: {'symbol': symbol, 'limit': '$limit'}).query;
+    return _get('/api/v1/positions/history?$qs');
   }
 
   Future<List<Map<String, dynamic>>> fetchTrades() async {

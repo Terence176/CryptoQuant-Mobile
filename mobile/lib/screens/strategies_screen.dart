@@ -50,6 +50,37 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
     }
   }
 
+  Future<void> _removeStrategy(StrategyItem item) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF101726),
+        title: const Text('从列表移除该策略？', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: Text(
+          '将停止「${item.name}」并从当前界面移除。\n\n后端的策略源码、模型与历史成交记录均完整保留，随时可重新添加。',
+          style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13, height: 1.45),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE11D48)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('确认移除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      try {
+        await widget.api.removeStrategy(item.id);
+        await _load();
+        _snack('已从界面移除（后端文件与记录仍保留）');
+      } catch (e) {
+        _snack(e.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
+
   Future<void> _editParams(StrategyItem item) async {
     final controllers = <String, TextEditingController>{};
     item.params.forEach((k, v) {
@@ -314,8 +345,14 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
                                       ],
                                       const SizedBox(height: 10),
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.end,
                                         children: [
+                                          TextButton.icon(
+                                            onPressed: () => _removeStrategy(s),
+                                            style: TextButton.styleFrom(foregroundColor: const Color(0xFFF43F5E)),
+                                            icon: const Icon(Icons.delete_outline, size: 17),
+                                            label: const Text('移除'),
+                                          ),
+                                          const Spacer(),
                                           TextButton.icon(
                                             onPressed: () async {
                                               await Navigator.push(
@@ -333,11 +370,10 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
                                             icon: const Icon(Icons.menu_book_outlined, size: 17),
                                             label: const Text('查看规则'),
                                           ),
-                                          const SizedBox(width: 6),
                                           TextButton.icon(
                                             onPressed: () => _editParams(s),
                                             icon: const Icon(Icons.tune, size: 18),
-                                            label: const Text('调参优化'),
+                                            label: const Text('调参'),
                                           ),
                                         ],
                                       ),

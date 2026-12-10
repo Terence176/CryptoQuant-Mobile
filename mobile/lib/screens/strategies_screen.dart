@@ -320,17 +320,70 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
                                       Row(
                                         children: [
                                           Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(s.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                                                const SizedBox(height: 2),
-                                                Text('${s.kindLabel} · ${s.symbol} · ${s.timeframe}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
-                                              ],
+                                            child: GestureDetector(
+                                              onTap: () async {
+                                                await Navigator.push(
+                                                  context,
+                                                  MaterialPageRoute(
+                                                    builder: (_) => StrategyDetailScreen(
+                                                      api: widget.api,
+                                                      strategyId: s.id,
+                                                      title: s.name,
+                                                    ),
+                                                  ),
+                                                );
+                                                _load();
+                                              },
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(s.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                                  const SizedBox(height: 2),
+                                                  Text('${s.kindLabel} · ${s.symbol} · ${s.timeframe}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                                                ],
+                                              ),
                                             ),
                                           ),
                                           Switch(value: s.enabled, onChanged: (v) => _toggle(s, v)),
                                         ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF0B111E),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  '盈亏 ${s.liveTotalPnl >= 0 ? "+" : ""}${s.liveTotalPnl.toStringAsFixed(2)} U',
+                                                  style: TextStyle(
+                                                    color: s.liveTotalPnl > 0
+                                                        ? const Color(0xFF22C55E)
+                                                        : (s.liveTotalPnl < 0 ? const Color(0xFFF43F5E) : const Color(0xFF94A3B8)),
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              s.liveOpenPositions > 0 ? '持仓${s.liveOpenPositions} · 已平${s.liveClosedTrades}笔' : '已平 ${s.liveClosedTrades} 笔',
+                                              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              '胜率 ${s.liveWinRatePct != null ? "${s.liveWinRatePct!.toStringAsFixed(0)}%" : "—"}',
+                                              style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11.5, fontWeight: FontWeight.w600),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                       if (s.lastSignal != null) ...[
                                         const SizedBox(height: 8),

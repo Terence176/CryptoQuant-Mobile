@@ -211,6 +211,10 @@ class StrategyItem {
   final Map<String, dynamic>? lastSignal;
   final String lastError;
   final String updatedAt;
+  final int liveClosedTrades;
+  final int liveOpenPositions;
+  final double? liveWinRatePct;
+  final double liveTotalPnl;
 
   StrategyItem({
     required this.id,
@@ -224,9 +228,14 @@ class StrategyItem {
     this.lastSignal,
     required this.lastError,
     required this.updatedAt,
+    this.liveClosedTrades = 0,
+    this.liveOpenPositions = 0,
+    this.liveWinRatePct,
+    this.liveTotalPnl = 0.0,
   });
 
   factory StrategyItem.fromJson(Map<String, dynamic> j) {
+    final ls = j['live_stats'] is Map ? Map<String, dynamic>.from(j['live_stats']) : const <String, dynamic>{};
     return StrategyItem(
       id: j['id']?.toString() ?? '',
       name: j['name']?.toString() ?? '',
@@ -239,6 +248,10 @@ class StrategyItem {
       lastSignal: j['last_signal'] != null ? Map<String, dynamic>.from(j['last_signal']) : null,
       lastError: j['last_error']?.toString() ?? '',
       updatedAt: j['updated_at']?.toString() ?? '',
+      liveClosedTrades: (ls['closed_trades'] as num?)?.toInt() ?? 0,
+      liveOpenPositions: (ls['open_positions'] as num?)?.toInt() ?? 0,
+      liveWinRatePct: (ls['win_rate_pct'] as num?)?.toDouble(),
+      liveTotalPnl: (ls['total_pnl'] as num?)?.toDouble() ?? 0.0,
     );
   }
 

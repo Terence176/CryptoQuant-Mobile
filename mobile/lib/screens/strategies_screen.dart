@@ -16,6 +16,7 @@ class StrategiesScreen extends StatefulWidget {
 class _StrategiesScreenState extends State<StrategiesScreen> {
   List<StrategyItem> _items = [];
   String _filter = 'ALL'; // ALL | RULE | ML | RL
+  String _symbolFilter = 'ALL'; // ALL | BTCUSDT | ETHUSDT | ...
   bool _loading = true;
 
   @override
@@ -267,7 +268,18 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _filter == 'ALL' ? _items : _items.where((e) => e.kind == _filter).toList();
+    final byKind = _filter == 'ALL' ? _items : _items.where((e) => e.kind == _filter).toList();
+    final symbolCounts = <String, int>{};
+    for (final e in byKind) {
+      final sym = e.symbol.toUpperCase();
+      symbolCounts[sym] = (symbolCounts[sym] ?? 0) + 1;
+    }
+    final symbols = symbolCounts.keys.toList()..sort();
+    final effectiveSymbol = (_symbolFilter != 'ALL' && symbolCounts.containsKey(_symbolFilter)) ? _symbolFilter : 'ALL';
+    final visible = effectiveSymbol == 'ALL'
+        ? byKind
+        : byKind.where((e) => e.symbol.toUpperCase() == effectiveSymbol).toList();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('策略与 AI 模型'),
@@ -278,21 +290,62 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Row(
-              children: ['ALL', 'RULE', 'ML', 'RL'].map((k) {
-                final label = k == 'ALL' ? '全部' : (k == 'RULE' ? '规则' : (k == 'ML' ? '机器学习' : '强化学习'));
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(label),
-                    selected: _filter == k,
-                    onSelected: (_) => setState(() => _filter = k),
-                  ),
-                );
-              }).toList(),
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: ['ALL', 'RULE', 'ML', 'RL'].map((k) {
+                  final label = k == 'ALL' ? '全部' : (k == 'RULE' ? '规则' : (k == 'ML' ? '机器学习' : '强化学习'));
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(label),
+                      selected: _filter == k,
+                      onSelected: (_) => setState(() => _filter = k),
+                    ),
+                  );
+                }).toList(),
+              ),
             ),
           ),
+          if (symbols.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text('全部标的 (${byKind.length})', style: const TextStyle(fontSize: 12)),
+                        selected: effectiveSymbol == 'ALL',
+                        selectedColor: const Color(0xFF1E3A5F),
+                        onSelected: (_) => setState(() => _symbolFilter = 'ALL'),
+                      ),
+                    ),
+                    ...symbols.map((sym) {
+                      final shortSym = sym.endsWith('USDT') ? sym.substring(0, sym.length - 4) : sym;
+                      final cnt = symbolCounts[sym] ?? 0;
+                      final isSel = effectiveSymbol == sym;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text('$shortSym ($cnt)', style: const TextStyle(fontSize: 12)),
+                          selected: isSel,
+                          selectedColor: sym == 'ETHUSDT'
+                              ? const Color(0xFF0E7490)
+                              : (sym == 'BTCUSDT' ? const Color(0xFFB45309) : const Color(0xFF1E3A5F)),
+                          onSelected: (_) => setState(() => _symbolFilter = sym),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())

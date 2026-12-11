@@ -212,6 +212,11 @@ class QuantApiClient {
 
   Future<DashboardSnapshot> fetchDashboard() async => DashboardSnapshot.fromJson(await _get('/api/v1/dashboard'));
 
+  Future<Map<String, dynamic>> fetchSystemMetrics() async => _get('/api/v1/system/metrics');
+
+  Future<DashboardSnapshot> resetEquityBaseline() async =>
+      DashboardSnapshot.fromJson(await _post('/api/v1/control/reset-equity-baseline'));
+
   Future<Map<String, dynamic>> fetchEquityCurve({String range = '1d', String? since, int limit = 240}) async {
     final q = <String, String>{'limit': '$limit', 'range': range};
     if (since != null && since.isNotEmpty) q['since'] = since;

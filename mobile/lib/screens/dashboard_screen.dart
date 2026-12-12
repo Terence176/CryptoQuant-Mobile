@@ -222,7 +222,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
     if (ok == true) {
       try {
-        final updated = await widget.api.closePosition(pos.symbol);
+        final updated = await widget.api.closePosition(pos.symbol, strategyId: pos.strategyId);
         if (mounted) setState(() => _snap = updated);
         _snack('已平仓 ${pos.symbol}');
       } catch (e) {
@@ -275,6 +275,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           pos.symbol,
           stopLoss: double.tryParse(slCtrl.text.trim()),
           takeProfit: double.tryParse(tpCtrl.text.trim()),
+          strategyId: pos.strategyId,
         );
         await _refresh();
         _snack('止损/止盈已更新');

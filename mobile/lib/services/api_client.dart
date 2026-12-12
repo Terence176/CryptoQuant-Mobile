@@ -322,13 +322,19 @@ class QuantApiClient {
     return _patch('/api/v1/risk/limits', {'pin': pin, 'updates': updates});
   }
 
-  Future<DashboardSnapshot> closePosition(String symbol) async {
-    final res = await _post('/api/v1/positions/$symbol/close');
+  Future<DashboardSnapshot> closePosition(String symbol, {String? strategyId}) async {
+    final qs = (strategyId != null && strategyId.isNotEmpty)
+        ? '?${Uri(queryParameters: {'strategy_id': strategyId}).query}'
+        : '';
+    final res = await _post('/api/v1/positions/$symbol/close$qs');
     return DashboardSnapshot.fromJson(Map<String, dynamic>.from(res['dashboard']));
   }
 
-  Future<void> updatePositionStops(String symbol, {double? stopLoss, double? takeProfit}) async {
-    await _patch('/api/v1/positions/$symbol/stops', {
+  Future<void> updatePositionStops(String symbol, {double? stopLoss, double? takeProfit, String? strategyId}) async {
+    final qs = (strategyId != null && strategyId.isNotEmpty)
+        ? '?${Uri(queryParameters: {'strategy_id': strategyId}).query}'
+        : '';
+    await _patch('/api/v1/positions/$symbol/stops$qs', {
       'stop_loss': stopLoss,
       'take_profit': takeProfit,
     });

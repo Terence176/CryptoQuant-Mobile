@@ -730,3 +730,5 @@ class _SparklinePainter extends CustomPainter {
   bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
       oldDelegate.points != points || oldDelegate.color != color;
 }
+
+// build-trigger: 2026-12-19

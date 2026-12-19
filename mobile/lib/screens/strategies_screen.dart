@@ -17,6 +17,7 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
   List<StrategyItem> _items = [];
   String _filter = 'ALL'; // ALL | RULE | ML | RL
   String _symbolFilter = 'ALL'; // ALL | BTCUSDT | ETHUSDT | ...
+  String _sortBy = 'PNL_DESC'; // PNL_DESC | PNL_ASC | WIN_RATE_DESC | TRADES_DESC | DEFAULT
   bool _loading = true;
 
   @override
@@ -276,9 +277,39 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
     }
     final symbols = symbolCounts.keys.toList()..sort();
     final effectiveSymbol = (_symbolFilter != 'ALL' && symbolCounts.containsKey(_symbolFilter)) ? _symbolFilter : 'ALL';
-    final visible = effectiveSymbol == 'ALL'
-        ? byKind
-        : byKind.where((e) => e.symbol.toUpperCase() == effectiveSymbol).toList();
+    final visible = List<StrategyItem>.from(
+      effectiveSymbol == 'ALL'
+          ? byKind
+          : byKind.where((e) => e.symbol.toUpperCase() == effectiveSymbol),
+    );
+    // Unopened strategies have liveTotalPnl == 0.0 and liveClosedTrades == 0 (strictly counted as 0)
+    if (_sortBy == 'PNL_DESC') {
+      visible.sort((a, b) {
+        final cmp = b.liveTotalPnl.compareTo(a.liveTotalPnl);
+        if (cmp != 0) return cmp;
+        return b.liveClosedTrades.compareTo(a.liveClosedTrades);
+      });
+    } else if (_sortBy == 'PNL_ASC') {
+      visible.sort((a, b) {
+        final cmp = a.liveTotalPnl.compareTo(b.liveTotalPnl);
+        if (cmp != 0) return cmp;
+        return b.liveClosedTrades.compareTo(a.liveClosedTrades);
+      });
+    } else if (_sortBy == 'WIN_RATE_DESC') {
+      visible.sort((a, b) {
+        final wa = a.liveWinRatePct ?? 0.0;
+        final wb = b.liveWinRatePct ?? 0.0;
+        final cmp = wb.compareTo(wa);
+        if (cmp != 0) return cmp;
+        return b.liveTotalPnl.compareTo(a.liveTotalPnl);
+      });
+    } else if (_sortBy == 'TRADES_DESC') {
+      visible.sort((a, b) {
+        final cmp = (b.liveClosedTrades + b.liveOpenPositions).compareTo(a.liveClosedTrades + a.liveOpenPositions);
+        if (cmp != 0) return cmp;
+        return b.liveTotalPnl.compareTo(a.liveTotalPnl);
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -346,6 +377,37 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
                 ),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  const Text('排序:', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 6),
+                  ...[
+                    ('PNL_DESC', '收益最高'),
+                    ('PNL_ASC', '收益最低'),
+                    ('WIN_RATE_DESC', '胜率最高'),
+                    ('TRADES_DESC', '交易最多'),
+                    ('DEFAULT', '默认'),
+                  ].map((opt) {
+                    final isSel = _sortBy == opt.$1;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(opt.$2, style: const TextStyle(fontSize: 11.5)),
+                        selected: isSel,
+                        selectedColor: const Color(0xFF1D4ED8),
+                        onSelected: (_) => setState(() => _sortBy = opt.$1),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -390,7 +452,38 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
                                               child: Column(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  Text(s.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                                  Row(
+                                                    children: [
+                                                      if (_sortBy != 'DEFAULT') ...[
+                                                        Container(
+                                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                          margin: const EdgeInsets.only(right: 6),
+                                                          decoration: BoxDecoration(
+                                                            color: idx < 3
+                                                                ? const Color(0xFF14532D)
+                                                                : const Color(0xFF1E293B),
+                                                            borderRadius: BorderRadius.circular(5),
+                                                          ),
+                                                          child: Text(
+                                                            '#${idx + 1}',
+                                                            style: TextStyle(
+                                                              color: idx < 3 ? const Color(0xFF4ADE80) : const Color(0xFF94A3B8),
+                                                              fontSize: 11,
+                                                              fontWeight: FontWeight.w800,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                      Expanded(
+                                                        child: Text(
+                                                          s.name,
+                                                          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+                                                          maxLines: 2,
+                                                          overflow: TextOverflow.ellipsis,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
                                                   const SizedBox(height: 2),
                                                   Text('${s.kindLabel} · ${s.symbol} · ${s.timeframe}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
                                                 ],
@@ -407,33 +500,45 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
                                           color: const Color(0xFF0B111E),
                                           borderRadius: BorderRadius.circular(8),
                                         ),
-                                        child: Row(
+                                        child: Column(
                                           children: [
-                                            Expanded(
-                                              child: FittedBox(
-                                                fit: BoxFit.scaleDown,
-                                                alignment: Alignment.centerLeft,
-                                                child: Text(
-                                                  '盈亏 ${s.liveTotalPnl >= 0 ? "+" : ""}${s.liveTotalPnl.toStringAsFixed(2)} U',
-                                                  style: TextStyle(
-                                                    color: s.liveTotalPnl > 0
-                                                        ? const Color(0xFF22C55E)
-                                                        : (s.liveTotalPnl < 0 ? const Color(0xFFF43F5E) : const Color(0xFF94A3B8)),
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w700,
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    alignment: Alignment.centerLeft,
+                                                    child: Text(
+                                                      '盈亏 ${s.liveTotalPnl >= 0 ? "+" : ""}${s.liveTotalPnl.toStringAsFixed(2)} U',
+                                                      style: TextStyle(
+                                                        color: s.liveTotalPnl > 0
+                                                            ? const Color(0xFF22C55E)
+                                                            : (s.liveTotalPnl < 0 ? const Color(0xFFF43F5E) : const Color(0xFF94A3B8)),
+                                                        fontSize: 12.5,
+                                                        fontWeight: FontWeight.w800,
+                                                      ),
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  s.liveOpenPositions > 0
+                                                      ? '持仓${s.liveOpenPositions} · 已平${s.liveClosedTrades}笔'
+                                                      : (s.liveClosedTrades == 0 ? '暂未开仓 (计0)' : '已平 ${s.liveClosedTrades} 笔'),
+                                                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
+                                                ),
+                                                const SizedBox(width: 10),
+                                                Text(
+                                                  '胜率 ${s.liveWinRatePct != null ? "${s.liveWinRatePct!.toStringAsFixed(0)}%" : "—"}',
+                                                  style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11.5, fontWeight: FontWeight.w600),
+                                                ),
+                                              ],
                                             ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              s.liveOpenPositions > 0 ? '持仓${s.liveOpenPositions} · 已平${s.liveClosedTrades}笔' : '已平 ${s.liveClosedTrades} 笔',
-                                              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Text(
-                                              '胜率 ${s.liveWinRatePct != null ? "${s.liveWinRatePct!.toStringAsFixed(0)}%" : "—"}',
-                                              style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11.5, fontWeight: FontWeight.w600),
+                                            const SizedBox(height: 8),
+                                            _StrategyPnlSparkline(
+                                              points: s.livePnlCurve,
+                                              totalPnl: s.liveTotalPnl,
+                                              hasActivity: s.liveClosedTrades > 0 || s.liveOpenPositions > 0,
                                             ),
                                           ],
                                         ),
@@ -495,4 +600,133 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
       ),
     );
   }
+}
+
+class _StrategyPnlSparkline extends StatelessWidget {
+  final List<double> points;
+  final double totalPnl;
+  final bool hasActivity;
+
+  const _StrategyPnlSparkline({
+    required this.points,
+    required this.totalPnl,
+    required this.hasActivity,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = !hasActivity || totalPnl == 0
+        ? const Color(0xFF64748B)
+        : (totalPnl > 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E));
+    final safePts = points.length >= 2 ? points : const [0.0, 0.0];
+    double minV = 0.0;
+    double maxV = 0.0;
+    for (final v in safePts) {
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+
+    return SizedBox(
+      height: 46,
+      width: double.infinity,
+      child: Stack(
+        children: [
+          CustomPaint(
+            size: const Size(double.infinity, 46),
+            painter: _SparklinePainter(points: safePts, color: color, minV: minV, maxV: maxV),
+          ),
+          Positioned(
+            right: 2,
+            top: 0,
+            child: Text(
+              hasActivity
+                  ? '高 ${maxV >= 0 ? "+" : ""}${maxV.toStringAsFixed(1)} / 低 ${minV >= 0 ? "+" : ""}${minV.toStringAsFixed(1)}'
+                  : '0.00 U 基线',
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 9.5),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SparklinePainter extends CustomPainter {
+  final List<double> points;
+  final Color color;
+  final double minV;
+  final double maxV;
+
+  _SparklinePainter({
+    required this.points,
+    required this.color,
+    required this.minV,
+    required this.maxV,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    const padTop = 12.0;
+    const padBottom = 4.0;
+    final chartH = (h - padTop - padBottom).clamp(8.0, h);
+    final span = (maxV - minV).abs();
+
+    double yFor(double v) {
+      if (span < 1e-6) return padTop + chartH * 0.5;
+      final norm = (v - minV) / span;
+      return padTop + chartH * (1.0 - norm);
+    }
+
+    // Dashed zero baseline
+    final zeroY = yFor(0.0);
+    final zeroPaint = Paint()
+      ..color = const Color(0xFF334155)
+      ..strokeWidth = 1.0;
+    for (double x = 0; x < w; x += 6) {
+      canvas.drawLine(Offset(x, zeroY), Offset((x + 3).clamp(0.0, w), zeroY), zeroPaint);
+    }
+
+    final linePath = Path();
+    final fillPath = Path();
+    final stepX = w / (points.length - 1);
+    Offset lastPt = Offset(0, zeroY);
+    for (int i = 0; i < points.length; i++) {
+      final pt = Offset(i * stepX, yFor(points[i]));
+      if (i == 0) {
+        linePath.moveTo(pt.dx, pt.dy);
+        fillPath.moveTo(pt.dx, zeroY);
+        fillPath.lineTo(pt.dx, pt.dy);
+      } else {
+        linePath.lineTo(pt.dx, pt.dy);
+        fillPath.lineTo(pt.dx, pt.dy);
+      }
+      lastPt = pt;
+    }
+    fillPath.lineTo(lastPt.dx, zeroY);
+    fillPath.close();
+
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [color.withOpacity(0.28), color.withOpacity(0.02)],
+      ).createShader(Rect.fromLTWH(0, padTop, w, chartH));
+    canvas.drawPath(fillPath, fillPaint);
+
+    final linePaint = Paint()
+      ..color = color
+      ..strokeWidth = 1.8
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(linePath, linePaint);
+
+    canvas.drawCircle(lastPt, 2.8, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
+      oldDelegate.points != points || oldDelegate.color != color;
 }

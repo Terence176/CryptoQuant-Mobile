@@ -215,6 +215,7 @@ class StrategyItem {
   final int liveOpenPositions;
   final double? liveWinRatePct;
   final double liveTotalPnl;
+  final List<double> livePnlCurve;
 
   StrategyItem({
     required this.id,
@@ -232,10 +233,15 @@ class StrategyItem {
     this.liveOpenPositions = 0,
     this.liveWinRatePct,
     this.liveTotalPnl = 0.0,
+    this.livePnlCurve = const [0.0, 0.0],
   });
 
   factory StrategyItem.fromJson(Map<String, dynamic> j) {
     final ls = j['live_stats'] is Map ? Map<String, dynamic>.from(j['live_stats']) : const <String, dynamic>{};
+    final rawCurve = ls['pnl_curve'];
+    final curve = (rawCurve is List && rawCurve.length >= 2)
+        ? rawCurve.map((e) => (e as num?)?.toDouble() ?? 0.0).toList()
+        : const [0.0, 0.0];
     return StrategyItem(
       id: j['id']?.toString() ?? '',
       name: j['name']?.toString() ?? '',
@@ -252,6 +258,7 @@ class StrategyItem {
       liveOpenPositions: (ls['open_positions'] as num?)?.toInt() ?? 0,
       liveWinRatePct: (ls['win_rate_pct'] as num?)?.toDouble(),
       liveTotalPnl: (ls['total_pnl'] as num?)?.toDouble() ?? 0.0,
+      livePnlCurve: curve,
     );
   }
 

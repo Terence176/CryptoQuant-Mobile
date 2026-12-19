@@ -248,7 +248,10 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
     final wins = ((perf['wins'] ?? 0) as num).toInt();
     final losses = ((perf['losses'] ?? 0) as num).toInt();
     final winRate = perf['win_rate_pct'] != null ? (perf['win_rate_pct'] as num).toDouble() : null;
+    final maxDdU = ((perf['max_drawdown_u'] ?? 0) as num).toDouble();
+    final sharpe = perf['sharpe'] != null ? (perf['sharpe'] as num).toDouble() : null;
     final fees = ((perf['total_fees'] ?? 0) as num).toDouble();
+    final curvePts = ((d['pnl_curve_points'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e)).toList();
     final pnlColor = totalPnl >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
 
     return Card(
@@ -264,7 +267,7 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
                   children: [
                     Icon(Icons.analytics_outlined, color: Color(0xFF38BDF8), size: 18),
                     SizedBox(width: 6),
-                    Text('自运行以来实测表现', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    Text('自运行以来实测收益曲线', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                   ],
                 ),
                 Text(
@@ -289,14 +292,31 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               decoration: BoxDecoration(color: const Color(0xFF0B111E), borderRadius: BorderRadius.circular(10)),
-              child: Row(
+              child: Column(
                 children: [
-                  _metric('已实现', '${realized >= 0 ? "+" : ""}${realized.toStringAsFixed(2)}', realized >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
-                  _metric('当前浮盈', '${unrealized >= 0 ? "+" : ""}${unrealized.toStringAsFixed(2)}', unrealized >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
-                  _metric('实测胜率', winRate != null ? '${winRate.toStringAsFixed(1)}% ($wins/$losses)' : '—', const Color(0xFF38BDF8)),
-                  _metric('手续费', fees.toStringAsFixed(2), const Color(0xFFCBD5E1)),
+                  Row(
+                    children: [
+                      _metric('实测夏普', sharpe != null ? sharpe.toStringAsFixed(2) : '—', const Color(0xFFA78BFA)),
+                      _metric('最大回撤', '${maxDdU.toStringAsFixed(2)} U', const Color(0xFFFBBF24)),
+                      _metric('实测胜率', winRate != null ? '${winRate.toStringAsFixed(1)}% ($wins/$losses)' : '—', const Color(0xFF38BDF8)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _metric('已实现', '${realized >= 0 ? "+" : ""}${realized.toStringAsFixed(2)} U', realized >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
+                      _metric('当前浮盈', '${unrealized >= 0 ? "+" : ""}${unrealized.toStringAsFixed(2)} U', unrealized >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
+                      _metric('累计手续费', '${fees.toStringAsFixed(2)} U', const Color(0xFFCBD5E1)),
+                    ],
+                  ),
                 ],
               ),
+            ),
+            const SizedBox(height: 12),
+            _InteractiveStrategyCurve(
+              points: curvePts,
+              totalPnl: totalPnl,
+              fmtTs: _fmtTs,
             ),
           ],
         ),
@@ -631,4 +651,230 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
       ),
     );
   }
+}
+
+class _InteractiveStrategyCurve extends StatefulWidget {
+  final List<Map<String, dynamic>> points;
+  final double totalPnl;
+  final String Function(String?) fmtTs;
+
+  const _InteractiveStrategyCurve({
+    required this.points,
+    required this.totalPnl,
+    required this.fmtTs,
+  });
+
+  @override
+  State<_InteractiveStrategyCurve> createState() => _InteractiveStrategyCurveState();
+}
+
+class _InteractiveStrategyCurveState extends State<_InteractiveStrategyCurve> {
+  int? _selectedIndex;
+
+  void _updateSelection(double dx, double width, int count) {
+    if (count < 2 || width <= 0) return;
+    final ratio = (dx / width).clamp(0.0, 1.0);
+    final idx = (ratio * (count - 1)).round().clamp(0, count - 1);
+    if (_selectedIndex != idx) {
+      setState(() => _selectedIndex = idx);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pts = widget.points.length >= 2
+        ? widget.points
+        : [
+            {'t': '', 'pnl': 0.0, 'delta': 0.0, 'label': '起始基准'},
+            {'t': '', 'pnl': 0.0, 'delta': 0.0, 'label': '暂未开仓 (0.00 U)'},
+          ];
+    final hasActivity = widget.points.length >= 2;
+    final vals = pts.map((e) => ((e['pnl'] ?? 0) as num).toDouble()).toList();
+    double minV = 0.0;
+    double maxV = 0.0;
+    for (final v in vals) {
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+    final activeIdx = (_selectedIndex ?? (pts.length - 1)).clamp(0, pts.length - 1);
+    final sel = pts[activeIdx];
+    final selPnl = ((sel['pnl'] ?? 0) as num).toDouble();
+    final selDelta = ((sel['delta'] ?? 0) as num).toDouble();
+    final selLabel = (sel['label'] ?? '').toString();
+    final selTime = widget.fmtTs(sel['t']?.toString());
+    final lineColor = !hasActivity || widget.totalPnl == 0
+        ? const Color(0xFF64748B)
+        : (widget.totalPnl > 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E));
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B111E),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFF1E2B42)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _selectedIndex != null
+                      ? '$selTime · $selLabel'
+                      : (hasActivity ? '手指左右拖动曲线查看每笔收益' : '暂未开仓，开仓后可拖动查看收益'),
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '累计 ${selPnl >= 0 ? "+" : ""}${selPnl.toStringAsFixed(2)}U'
+                '${selDelta != 0 ? " (单笔 ${selDelta >= 0 ? "+" : ""}${selDelta.toStringAsFixed(2)}U)" : ""}',
+                style: TextStyle(
+                  color: selPnl > 0
+                      ? const Color(0xFF22C55E)
+                      : (selPnl < 0 ? const Color(0xFFF43F5E) : const Color(0xFFCBD5E1)),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (ctx, box) {
+              final w = box.maxWidth;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) => _updateSelection(d.localPosition.dx, w, pts.length),
+                onHorizontalDragStart: (d) => _updateSelection(d.localPosition.dx, w, pts.length),
+                onHorizontalDragUpdate: (d) => _updateSelection(d.localPosition.dx, w, pts.length),
+                child: SizedBox(
+                  height: 150,
+                  width: w,
+                  child: CustomPaint(
+                    size: Size(w, 150),
+                    painter: _DetailCurvePainter(
+                      vals: vals,
+                      color: lineColor,
+                      minV: minV,
+                      maxV: maxV,
+                      selectedIndex: _selectedIndex,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(widget.fmtTs(pts.first['t']?.toString()), style: const TextStyle(color: Color(0xFF64748B), fontSize: 10)),
+              Text(
+                '最高 ${maxV >= 0 ? "+" : ""}${maxV.toStringAsFixed(2)}U  |  最低 ${minV >= 0 ? "+" : ""}${minV.toStringAsFixed(2)}U',
+                style: const TextStyle(color: Color(0xFF64748B), fontSize: 10),
+              ),
+              Text(widget.fmtTs(pts.last['t']?.toString()), style: const TextStyle(color: Color(0xFF64748B), fontSize: 10)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailCurvePainter extends CustomPainter {
+  final List<double> vals;
+  final Color color;
+  final double minV;
+  final double maxV;
+  final int? selectedIndex;
+
+  _DetailCurvePainter({
+    required this.vals,
+    required this.color,
+    required this.minV,
+    required this.maxV,
+    required this.selectedIndex,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    const padTop = 10.0;
+    const padBottom = 10.0;
+    final chartH = (h - padTop - padBottom).clamp(20.0, h);
+    final span = (maxV - minV).abs();
+
+    double yFor(double v) {
+      if (span < 1e-6) return padTop + chartH * 0.5;
+      return padTop + chartH * (1.0 - (v - minV) / span);
+    }
+
+    // Dashed 0.00 baseline
+    final zeroY = yFor(0.0);
+    final zeroPaint = Paint()
+      ..color = const Color(0xFF334155)
+      ..strokeWidth = 1.0;
+    for (double x = 0; x < w; x += 7) {
+      canvas.drawLine(Offset(x, zeroY), Offset((x + 4).clamp(0.0, w), zeroY), zeroPaint);
+    }
+
+    final linePath = Path();
+    final fillPath = Path();
+    final stepX = w / (vals.length - 1);
+    final pts = <Offset>[];
+    for (int i = 0; i < vals.length; i++) {
+      final pt = Offset(i * stepX, yFor(vals[i]));
+      pts.add(pt);
+      if (i == 0) {
+        linePath.moveTo(pt.dx, pt.dy);
+        fillPath.moveTo(pt.dx, zeroY);
+        fillPath.lineTo(pt.dx, pt.dy);
+      } else {
+        linePath.lineTo(pt.dx, pt.dy);
+        fillPath.lineTo(pt.dx, pt.dy);
+      }
+    }
+    fillPath.lineTo(pts.last.dx, zeroY);
+    fillPath.close();
+
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [color.withValues(alpha: 0.30), color.withValues(alpha: 0.02)],
+      ).createShader(Rect.fromLTWH(0, padTop, w, chartH));
+    canvas.drawPath(fillPath, fillPaint);
+
+    final linePaint = Paint()
+      ..color = color
+      ..strokeWidth = 2.2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(linePath, linePaint);
+
+    // Draw crosshair if user is touching/dragging
+    final hiIdx = selectedIndex ?? (pts.length - 1);
+    final hiPt = pts[hiIdx.clamp(0, pts.length - 1)];
+    if (selectedIndex != null) {
+      final crossPaint = Paint()
+        ..color = const Color(0xFF38BDF8).withValues(alpha: 0.75)
+        ..strokeWidth = 1.2;
+      canvas.drawLine(Offset(hiPt.dx, 0), Offset(hiPt.dx, h), crossPaint);
+      canvas.drawLine(Offset(0, hiPt.dy), Offset(w, hiPt.dy), crossPaint..color = const Color(0xFF38BDF8).withValues(alpha: 0.35));
+      canvas.drawCircle(hiPt, 6.0, Paint()..color = const Color(0xFF38BDF8).withValues(alpha: 0.25));
+      canvas.drawCircle(hiPt, 3.6, Paint()..color = const Color(0xFF38BDF8));
+    } else {
+      canvas.drawCircle(hiPt, 3.4, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DetailCurvePainter old) =>
+      old.vals != vals || old.selectedIndex != selectedIndex || old.color != color;
 }

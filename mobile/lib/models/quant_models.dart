@@ -215,6 +215,8 @@ class StrategyItem {
   final int liveOpenPositions;
   final double? liveWinRatePct;
   final double liveTotalPnl;
+  final double liveMaxDrawdownU;
+  final double? liveSharpe;
   final List<double> livePnlCurve;
 
   StrategyItem({
@@ -233,6 +235,8 @@ class StrategyItem {
     this.liveOpenPositions = 0,
     this.liveWinRatePct,
     this.liveTotalPnl = 0.0,
+    this.liveMaxDrawdownU = 0.0,
+    this.liveSharpe,
     this.livePnlCurve = const [0.0, 0.0],
   });
 
@@ -258,6 +262,8 @@ class StrategyItem {
       liveOpenPositions: (ls['open_positions'] as num?)?.toInt() ?? 0,
       liveWinRatePct: (ls['win_rate_pct'] as num?)?.toDouble(),
       liveTotalPnl: (ls['total_pnl'] as num?)?.toDouble() ?? 0.0,
+      liveMaxDrawdownU: (ls['max_drawdown_u'] as num?)?.toDouble() ?? 0.0,
+      liveSharpe: (ls['sharpe'] as num?)?.toDouble(),
       livePnlCurve: curve,
     );
   }

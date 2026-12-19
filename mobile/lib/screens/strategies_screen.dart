@@ -295,6 +295,20 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
         if (cmp != 0) return cmp;
         return b.liveClosedTrades.compareTo(a.liveClosedTrades);
       });
+    } else if (_sortBy == 'SHARPE_DESC') {
+      visible.sort((a, b) {
+        final sa = a.liveSharpe ?? 0.0;
+        final sb = b.liveSharpe ?? 0.0;
+        final cmp = sb.compareTo(sa);
+        if (cmp != 0) return cmp;
+        return b.liveTotalPnl.compareTo(a.liveTotalPnl);
+      });
+    } else if (_sortBy == 'DD_ASC') {
+      visible.sort((a, b) {
+        final cmp = a.liveMaxDrawdownU.compareTo(b.liveMaxDrawdownU);
+        if (cmp != 0) return cmp;
+        return b.liveTotalPnl.compareTo(a.liveTotalPnl);
+      });
     } else if (_sortBy == 'WIN_RATE_DESC') {
       visible.sort((a, b) {
         final wa = a.liveWinRatePct ?? 0.0;
@@ -387,8 +401,10 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
                   const SizedBox(width: 6),
                   ...[
                     ('PNL_DESC', '收益最高'),
-                    ('PNL_ASC', '收益最低'),
+                    ('SHARPE_DESC', '夏普最高'),
+                    ('DD_ASC', '回撤最小'),
                     ('WIN_RATE_DESC', '胜率最高'),
+                    ('PNL_ASC', '收益最低'),
                     ('TRADES_DESC', '交易最多'),
                     ('DEFAULT', '默认'),
                   ].map((opt) {
@@ -500,47 +516,68 @@ class _StrategiesScreenState extends State<StrategiesScreen> {
                                           color: const Color(0xFF0B111E),
                                           borderRadius: BorderRadius.circular(8),
                                         ),
-                                        child: Column(
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    alignment: Alignment.centerLeft,
-                                                    child: Text(
-                                                      '盈亏 ${s.liveTotalPnl >= 0 ? "+" : ""}${s.liveTotalPnl.toStringAsFixed(2)} U',
-                                                      style: TextStyle(
-                                                        color: s.liveTotalPnl > 0
-                                                            ? const Color(0xFF22C55E)
-                                                            : (s.liveTotalPnl < 0 ? const Color(0xFFF43F5E) : const Color(0xFF94A3B8)),
-                                                        fontSize: 12.5,
-                                                        fontWeight: FontWeight.w800,
+                                        child: GestureDetector(
+                                          onTap: () async {
+                                            await Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) => StrategyDetailScreen(
+                                                  api: widget.api,
+                                                  strategyId: s.id,
+                                                  title: s.name,
+                                                ),
+                                              ),
+                                            );
+                                            _load();
+                                          },
+                                          child: Column(
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: FittedBox(
+                                                      fit: BoxFit.scaleDown,
+                                                      alignment: Alignment.centerLeft,
+                                                      child: Text(
+                                                        '盈利 ${s.liveTotalPnl >= 0 ? "+" : ""}${s.liveTotalPnl.toStringAsFixed(2)}U',
+                                                        style: TextStyle(
+                                                          color: s.liveTotalPnl > 0
+                                                              ? const Color(0xFF22C55E)
+                                                              : (s.liveTotalPnl < 0 ? const Color(0xFFF43F5E) : const Color(0xFF94A3B8)),
+                                                          fontSize: 12.5,
+                                                          fontWeight: FontWeight.w800,
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                Text(
-                                                  s.liveOpenPositions > 0
-                                                      ? '持仓${s.liveOpenPositions} · 已平${s.liveClosedTrades}笔'
-                                                      : (s.liveClosedTrades == 0 ? '暂未开仓 (计0)' : '已平 ${s.liveClosedTrades} 笔'),
-                                                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11.5),
-                                                ),
-                                                const SizedBox(width: 10),
-                                                Text(
-                                                  '胜率 ${s.liveWinRatePct != null ? "${s.liveWinRatePct!.toStringAsFixed(0)}%" : "—"}',
-                                                  style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11.5, fontWeight: FontWeight.w600),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 8),
-                                            _StrategyPnlSparkline(
-                                              points: s.livePnlCurve,
-                                              totalPnl: s.liveTotalPnl,
-                                              hasActivity: s.liveClosedTrades > 0 || s.liveOpenPositions > 0,
-                                            ),
-                                          ],
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    '回撤 ${s.liveMaxDrawdownU.toStringAsFixed(1)}U',
+                                                    style: const TextStyle(color: Color(0xFFFBBF24), fontSize: 11, fontWeight: FontWeight.w600),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    '夏普 ${s.liveSharpe != null ? s.liveSharpe!.toStringAsFixed(2) : "—"}',
+                                                    style: const TextStyle(color: Color(0xFFA78BFA), fontSize: 11, fontWeight: FontWeight.w600),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    '胜率 ${s.liveWinRatePct != null ? "${s.liveWinRatePct!.toStringAsFixed(0)}%" : "—"}',
+                                                    style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontWeight: FontWeight.w600),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 6),
+                                              _StrategyPnlSparkline(
+                                                points: s.livePnlCurve,
+                                                totalPnl: s.liveTotalPnl,
+                                                hasActivity: s.liveClosedTrades > 0 || s.liveOpenPositions > 0,
+                                                tradesLabel: s.liveOpenPositions > 0
+                                                    ? '持仓${s.liveOpenPositions} · 已平${s.liveClosedTrades}笔 · 点曲线查看详情'
+                                                    : (s.liveClosedTrades == 0 ? '暂未开仓 (计0)' : '已平${s.liveClosedTrades}笔 · 点曲线拖动查看'),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                       if (s.lastSignal != null) ...[
@@ -606,11 +643,13 @@ class _StrategyPnlSparkline extends StatelessWidget {
   final List<double> points;
   final double totalPnl;
   final bool hasActivity;
+  final String tradesLabel;
 
   const _StrategyPnlSparkline({
     required this.points,
     required this.totalPnl,
     required this.hasActivity,
+    this.tradesLabel = '',
   });
 
   @override
@@ -627,14 +666,20 @@ class _StrategyPnlSparkline extends StatelessWidget {
     }
 
     return SizedBox(
-      height: 46,
+      height: 50,
       width: double.infinity,
       child: Stack(
         children: [
           CustomPaint(
-            size: const Size(double.infinity, 46),
+            size: const Size(double.infinity, 50),
             painter: _SparklinePainter(points: safePts, color: color, minV: minV, maxV: maxV),
           ),
+          if (tradesLabel.isNotEmpty)
+            Positioned(
+              left: 2,
+              top: 0,
+              child: Text(tradesLabel, style: const TextStyle(color: Color(0xFF64748B), fontSize: 9.5)),
+            ),
           Positioned(
             right: 2,
             top: 0,
@@ -730,5 +775,3 @@ class _SparklinePainter extends CustomPainter {
   bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
       oldDelegate.points != points || oldDelegate.color != color;
 }
-
-// build-trigger: 2026-12-19

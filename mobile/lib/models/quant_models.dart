@@ -211,13 +211,18 @@ class StrategyItem {
   final Map<String, dynamic>? lastSignal;
   final String lastError;
   final String updatedAt;
+  final String executionMode; // PAPER | LIVE
   final int liveClosedTrades;
   final int liveOpenPositions;
   final double? liveWinRatePct;
+  final double liveBaseCapitalU;
   final double liveTotalPnl;
+  final double liveReturnPct;
   final double liveMaxDrawdownU;
+  final double liveMaxDrawdownPct;
   final double? liveSharpe;
   final List<double> livePnlCurve;
+  final List<double> livePnlCurvePct;
 
   StrategyItem({
     required this.id,
@@ -231,21 +236,34 @@ class StrategyItem {
     this.lastSignal,
     required this.lastError,
     required this.updatedAt,
+    this.executionMode = 'PAPER',
     this.liveClosedTrades = 0,
     this.liveOpenPositions = 0,
     this.liveWinRatePct,
+    this.liveBaseCapitalU = 200.0,
     this.liveTotalPnl = 0.0,
+    this.liveReturnPct = 0.0,
     this.liveMaxDrawdownU = 0.0,
+    this.liveMaxDrawdownPct = 0.0,
     this.liveSharpe,
     this.livePnlCurve = const [0.0, 0.0],
+    this.livePnlCurvePct = const [0.0, 0.0],
   });
 
   factory StrategyItem.fromJson(Map<String, dynamic> j) {
     final ls = j['live_stats'] is Map ? Map<String, dynamic>.from(j['live_stats']) : const <String, dynamic>{};
+    final baseCap = (ls['base_capital_u'] as num?)?.toDouble() ?? 200.0;
+    final safeCap = baseCap >= 1.0 ? baseCap : 200.0;
+    final totalPnl = (ls['total_pnl'] as num?)?.toDouble() ?? 0.0;
+    final maxDdU = (ls['max_drawdown_u'] as num?)?.toDouble() ?? 0.0;
     final rawCurve = ls['pnl_curve'];
     final curve = (rawCurve is List && rawCurve.length >= 2)
         ? rawCurve.map((e) => (e as num?)?.toDouble() ?? 0.0).toList()
         : const [0.0, 0.0];
+    final rawCurvePct = ls['pnl_curve_pct'];
+    final curvePct = (rawCurvePct is List && rawCurvePct.length >= 2)
+        ? rawCurvePct.map((e) => (e as num?)?.toDouble() ?? 0.0).toList()
+        : curve.map((v) => double.parse((v / safeCap * 100.0).toStringAsFixed(2))).toList();
     return StrategyItem(
       id: j['id']?.toString() ?? '',
       name: j['name']?.toString() ?? '',
@@ -258,15 +276,22 @@ class StrategyItem {
       lastSignal: j['last_signal'] != null ? Map<String, dynamic>.from(j['last_signal']) : null,
       lastError: j['last_error']?.toString() ?? '',
       updatedAt: j['updated_at']?.toString() ?? '',
+      executionMode: (j['execution_mode']?.toString().toUpperCase() == 'LIVE') ? 'LIVE' : 'PAPER',
       liveClosedTrades: (ls['closed_trades'] as num?)?.toInt() ?? 0,
       liveOpenPositions: (ls['open_positions'] as num?)?.toInt() ?? 0,
       liveWinRatePct: (ls['win_rate_pct'] as num?)?.toDouble(),
-      liveTotalPnl: (ls['total_pnl'] as num?)?.toDouble() ?? 0.0,
-      liveMaxDrawdownU: (ls['max_drawdown_u'] as num?)?.toDouble() ?? 0.0,
+      liveBaseCapitalU: safeCap,
+      liveTotalPnl: totalPnl,
+      liveReturnPct: (ls['return_pct'] as num?)?.toDouble() ?? (totalPnl / safeCap * 100.0),
+      liveMaxDrawdownU: maxDdU,
+      liveMaxDrawdownPct: (ls['max_drawdown_pct'] as num?)?.toDouble() ?? (maxDdU / safeCap * 100.0),
       liveSharpe: (ls['sharpe'] as num?)?.toDouble(),
       livePnlCurve: curve,
+      livePnlCurvePct: curvePct,
     );
   }
+
+  bool get isLive => executionMode == 'LIVE';
 
   String get kindLabel {
     switch (kind) {

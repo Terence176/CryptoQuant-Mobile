@@ -240,21 +240,32 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
 
   Widget _buildLivePerformanceCard(Map<String, dynamic> d) {
     final perf = d['performance_summary'] is Map ? Map<String, dynamic>.from(d['performance_summary']) : <String, dynamic>{};
+    final isLive = (d['execution_mode']?.toString().toUpperCase() == 'LIVE');
+    final baseCap = ((perf['base_capital_u'] ?? 200) as num).toDouble();
+    final safeCap = baseCap >= 1.0 ? baseCap : 200.0;
     final totalPnl = ((perf['total_pnl'] ?? 0) as num).toDouble();
+    final returnPct = perf['return_pct'] != null ? (perf['return_pct'] as num).toDouble() : (totalPnl / safeCap * 100.0);
     final realized = ((perf['realized_pnl'] ?? 0) as num).toDouble();
+    final realizedPct = perf['realized_return_pct'] != null ? (perf['realized_return_pct'] as num).toDouble() : (realized / safeCap * 100.0);
     final unrealized = ((perf['unrealized_pnl'] ?? 0) as num).toDouble();
+    final unrealizedPct = perf['unrealized_return_pct'] != null ? (perf['unrealized_return_pct'] as num).toDouble() : (unrealized / safeCap * 100.0);
     final closedCnt = ((perf['closed_count'] ?? 0) as num).toInt();
     final openCnt = ((perf['open_count'] ?? 0) as num).toInt();
     final wins = ((perf['wins'] ?? 0) as num).toInt();
     final losses = ((perf['losses'] ?? 0) as num).toInt();
     final winRate = perf['win_rate_pct'] != null ? (perf['win_rate_pct'] as num).toDouble() : null;
     final maxDdU = ((perf['max_drawdown_u'] ?? 0) as num).toDouble();
+    final maxDdPct = perf['max_drawdown_pct'] != null ? (perf['max_drawdown_pct'] as num).toDouble() : (maxDdU / safeCap * 100.0);
     final sharpe = perf['sharpe'] != null ? (perf['sharpe'] as num).toDouble() : null;
     final fees = ((perf['total_fees'] ?? 0) as num).toDouble();
     final curvePts = ((d['pnl_curve_points'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e)).toList();
-    final pnlColor = totalPnl >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
+    final pnlColor = returnPct >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E);
 
     return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: isLive ? const Color(0x88EF4444) : const Color(0xFF1E293B), width: isLive ? 1.2 : 0.8),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(15),
         child: Column(
@@ -263,15 +274,17 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
+                Row(
                   children: [
-                    Icon(Icons.analytics_outlined, color: Color(0xFF38BDF8), size: 18),
-                    SizedBox(width: 6),
-                    Text('自运行以来实测收益曲线', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    Icon(Icons.analytics_outlined, color: isLive ? const Color(0xFFF87171) : const Color(0xFF38BDF8), size: 18),
+                    const SizedBox(width: 6),
+                    const Text('收益率曲线', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    const SizedBox(width: 6),
+                    _badge(isLive ? '实盘 LIVE' : '模拟盘 PAPER', isLive ? const Color(0xFFEF4444) : const Color(0xFF0EA5E9)),
                   ],
                 ),
                 Text(
-                  openCnt > 0 ? '持仓中 $openCnt · 已平 $closedCnt 笔' : '已平仓 $closedCnt 笔',
+                  openCnt > 0 ? '持仓 $openCnt · 已平 $closedCnt 笔' : '已平 $closedCnt 笔',
                   style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                 ),
               ],
@@ -281,10 +294,15 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                const Text('总体盈亏 ', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+                const Text('累计盈利率 ', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
                 Text(
-                  '${totalPnl >= 0 ? "+" : ""}${totalPnl.toStringAsFixed(2)} USDT',
-                  style: TextStyle(color: pnlColor, fontSize: 22, fontWeight: FontWeight.w800, fontFeatures: _tabular),
+                  '${returnPct >= 0 ? "+" : ""}${returnPct.toStringAsFixed(2)}%',
+                  style: TextStyle(color: pnlColor, fontSize: 24, fontWeight: FontWeight.w800, fontFeatures: _tabular),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '(${totalPnl >= 0 ? "+" : ""}${totalPnl.toStringAsFixed(2)}U / 本金${safeCap.toStringAsFixed(0)}U)',
+                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
                 ),
               ],
             ),
@@ -297,15 +315,15 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
                   Row(
                     children: [
                       _metric('实测夏普', sharpe != null ? sharpe.toStringAsFixed(2) : '—', const Color(0xFFA78BFA)),
-                      _metric('最大回撤', '${maxDdU.toStringAsFixed(2)} U', const Color(0xFFFBBF24)),
+                      _metric('最大回撤', '${maxDdPct.toStringAsFixed(2)}%', const Color(0xFFFBBF24)),
                       _metric('实测胜率', winRate != null ? '${winRate.toStringAsFixed(1)}% ($wins/$losses)' : '—', const Color(0xFF38BDF8)),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      _metric('已实现', '${realized >= 0 ? "+" : ""}${realized.toStringAsFixed(2)} U', realized >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
-                      _metric('当前浮盈', '${unrealized >= 0 ? "+" : ""}${unrealized.toStringAsFixed(2)} U', unrealized >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
+                      _metric('已实现', '${realizedPct >= 0 ? "+" : ""}${realizedPct.toStringAsFixed(2)}%', realizedPct >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
+                      _metric('当前浮盈', '${unrealizedPct >= 0 ? "+" : ""}${unrealizedPct.toStringAsFixed(2)}%', unrealizedPct >= 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E)),
                       _metric('累计手续费', '${fees.toStringAsFixed(2)} U', const Color(0xFFCBD5E1)),
                     ],
                   ),
@@ -315,7 +333,8 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
             const SizedBox(height: 12),
             _InteractiveStrategyCurve(
               points: curvePts,
-              totalPnl: totalPnl,
+              totalReturnPct: returnPct,
+              baseCapitalU: safeCap,
               fmtTs: _fmtTs,
             ),
           ],
@@ -655,12 +674,14 @@ class _StrategyDetailScreenState extends State<StrategyDetailScreen> {
 
 class _InteractiveStrategyCurve extends StatefulWidget {
   final List<Map<String, dynamic>> points;
-  final double totalPnl;
+  final double totalReturnPct;
+  final double baseCapitalU;
   final String Function(String?) fmtTs;
 
   const _InteractiveStrategyCurve({
     required this.points,
-    required this.totalPnl,
+    required this.totalReturnPct,
+    required this.baseCapitalU,
     required this.fmtTs,
   });
 
@@ -670,6 +691,18 @@ class _InteractiveStrategyCurve extends StatefulWidget {
 
 class _InteractiveStrategyCurveState extends State<_InteractiveStrategyCurve> {
   int? _selectedIndex;
+
+  double _pointRetPct(Map<String, dynamic> e) {
+    if (e['ret_pct'] != null) return (e['ret_pct'] as num).toDouble();
+    final pnl = ((e['pnl'] ?? 0) as num).toDouble();
+    return pnl / (widget.baseCapitalU >= 1.0 ? widget.baseCapitalU : 200.0) * 100.0;
+  }
+
+  double _pointDeltaPct(Map<String, dynamic> e) {
+    if (e['delta_pct'] != null) return (e['delta_pct'] as num).toDouble();
+    final d = ((e['delta'] ?? 0) as num).toDouble();
+    return d / (widget.baseCapitalU >= 1.0 ? widget.baseCapitalU : 200.0) * 100.0;
+  }
 
   void _updateSelection(double dx, double width, int count) {
     if (count < 2 || width <= 0) return;
@@ -685,11 +718,11 @@ class _InteractiveStrategyCurveState extends State<_InteractiveStrategyCurve> {
     final pts = widget.points.length >= 2
         ? widget.points
         : [
-            {'t': '', 'pnl': 0.0, 'delta': 0.0, 'label': '起始基准'},
-            {'t': '', 'pnl': 0.0, 'delta': 0.0, 'label': '暂未开仓 (0.00 U)'},
+            {'t': '', 'pnl': 0.0, 'delta': 0.0, 'ret_pct': 0.0, 'delta_pct': 0.0, 'label': '起始基准'},
+            {'t': '', 'pnl': 0.0, 'delta': 0.0, 'ret_pct': 0.0, 'delta_pct': 0.0, 'label': '暂未开仓 (0.00%)'},
           ];
     final hasActivity = widget.points.length >= 2;
-    final vals = pts.map((e) => ((e['pnl'] ?? 0) as num).toDouble()).toList();
+    final vals = pts.map(_pointRetPct).toList();
     double minV = 0.0;
     double maxV = 0.0;
     for (final v in vals) {
@@ -698,13 +731,13 @@ class _InteractiveStrategyCurveState extends State<_InteractiveStrategyCurve> {
     }
     final activeIdx = (_selectedIndex ?? (pts.length - 1)).clamp(0, pts.length - 1);
     final sel = pts[activeIdx];
-    final selPnl = ((sel['pnl'] ?? 0) as num).toDouble();
-    final selDelta = ((sel['delta'] ?? 0) as num).toDouble();
+    final selRet = _pointRetPct(sel);
+    final selDeltaPct = _pointDeltaPct(sel);
     final selLabel = (sel['label'] ?? '').toString();
     final selTime = widget.fmtTs(sel['t']?.toString());
-    final lineColor = !hasActivity || widget.totalPnl == 0
+    final lineColor = !hasActivity || widget.totalReturnPct == 0
         ? const Color(0xFF64748B)
-        : (widget.totalPnl > 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E));
+        : (widget.totalReturnPct > 0 ? const Color(0xFF22C55E) : const Color(0xFFF43F5E));
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -722,19 +755,19 @@ class _InteractiveStrategyCurveState extends State<_InteractiveStrategyCurve> {
                 child: Text(
                   _selectedIndex != null
                       ? '$selTime · $selLabel'
-                      : (hasActivity ? '手指左右拖动曲线查看每笔收益' : '暂未开仓，开仓后可拖动查看收益'),
+                      : (hasActivity ? '手指左右拖动曲线查看每笔盈利率' : '暂未开仓，开仓后可拖动查看盈利率'),
                   style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: 6),
               Text(
-                '累计 ${selPnl >= 0 ? "+" : ""}${selPnl.toStringAsFixed(2)}U'
-                '${selDelta != 0 ? " (单笔 ${selDelta >= 0 ? "+" : ""}${selDelta.toStringAsFixed(2)}U)" : ""}',
+                '累计 ${selRet >= 0 ? "+" : ""}${selRet.toStringAsFixed(2)}%'
+                '${selDeltaPct != 0 ? " (单笔 ${selDeltaPct >= 0 ? "+" : ""}${selDeltaPct.toStringAsFixed(2)}%)" : ""}',
                 style: TextStyle(
-                  color: selPnl > 0
+                  color: selRet > 0
                       ? const Color(0xFF22C55E)
-                      : (selPnl < 0 ? const Color(0xFFF43F5E) : const Color(0xFFCBD5E1)),
+                      : (selRet < 0 ? const Color(0xFFF43F5E) : const Color(0xFFCBD5E1)),
                   fontSize: 11.5,
                   fontWeight: FontWeight.w800,
                 ),
@@ -773,7 +806,7 @@ class _InteractiveStrategyCurveState extends State<_InteractiveStrategyCurve> {
             children: [
               Text(widget.fmtTs(pts.first['t']?.toString()), style: const TextStyle(color: Color(0xFF64748B), fontSize: 10)),
               Text(
-                '最高 ${maxV >= 0 ? "+" : ""}${maxV.toStringAsFixed(2)}U  |  最低 ${minV >= 0 ? "+" : ""}${minV.toStringAsFixed(2)}U',
+                '最高 ${maxV >= 0 ? "+" : ""}${maxV.toStringAsFixed(2)}%  |  最低 ${minV >= 0 ? "+" : ""}${minV.toStringAsFixed(2)}%',
                 style: const TextStyle(color: Color(0xFF64748B), fontSize: 10),
               ),
               Text(widget.fmtTs(pts.last['t']?.toString()), style: const TextStyle(color: Color(0xFF64748B), fontSize: 10)),
